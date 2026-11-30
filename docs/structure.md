@@ -12,11 +12,12 @@ llm.py                    云端 LLM 兜底解析（规则拿不准时才调用�
 query.py                  自然语言查账：问题 -> DSL -> SQL -> 一句话
 storage.py                SQLite：建表、增改删、统计、操作历史、撤销
 asr.py                    语音识别：只剩 DeepSeek 云端（本地模型已拆）
+music.py                  BGM 播放：查找（data > audio_effects/music.*）、导入、重置
 settings.py               运行时设置（data/settings.json）
 audio_effectsRecovery.py  音效查找（有就播，没有就静音）
 config.py                 常量 + .env 读取
 templates/index.html      网页界面（单文件 HTML+CSS+JS）
-audio_effects/            四个音效：start / stop / success / fail
+audio_effects/            音效（start/stop/success/fail/confirm）+ 默认 BGM flac
 live2d/                   看板娘实现（waifu.js）和本地预览页
 start.bat                 双击启动（自动开浏览器）
 Dockerfile                镜像构建（只装网页版依赖）

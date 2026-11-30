@@ -9,6 +9,7 @@ r"""记账服务的后端：一个常驻程序，监听端口，回答浏览器�
 
 这个文件只负责"把网址接到函数上"，真正的活都在 storage.py 里。
 """
+import mimetypes
 import re
 import sqlite3
 from contextlib import asynccontextmanager
@@ -24,6 +25,7 @@ import asr
 import audio_effectsRecovery as audio_fx
 import importer
 import llm
+import music
 import parser
 import query
 import receipt
@@ -787,6 +789,43 @@ def delete_query(query_id: int) -> dict:
     if not storage.delete_query(query_id):
         raise HTTPException(status_code=404, detail="这条记录不存在")
     return {"ok": True}
+
+
+# ---------- 彩蛋 BGM ----------
+
+MAX_MUSIC_BYTES = 40 * 1024 * 1024
+
+
+@app.get("/api/music")
+def get_music() -> dict:
+    """当前 BGM：自定义优先，其次 audio_effects 里的默认。"""
+    return {"ok": True, **music.current()}
+
+
+@app.get("/api/music/file")
+def get_music_file() -> FileResponse:
+    path = music.file_path()
+    if path is None:
+        raise HTTPException(status_code=404, detail="还没有 BGM 文件")
+    return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream")
+
+
+@app.post("/api/music")
+async def upload_music(file: UploadFile = File(...)) -> dict:
+    """导入自定义 BGM：存到 data/，标题取原文件名（去掉后缀）。"""
+    raw = await file.read(MAX_MUSIC_BYTES + 1)
+    if len(raw) > MAX_MUSIC_BYTES:
+        raise HTTPException(status_code=413, detail="音频太大了（上限 40 MB）")
+    try:
+        return {"ok": True, **music.save_upload(file.filename, raw)}
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@app.delete("/api/music")
+def reset_music() -> dict:
+    """重置：删掉导入的那首，回到 audio_effects 里的默认。"""
+    return {"ok": True, **music.reset()}
 
 
 # ---------- 语音识别 ----------

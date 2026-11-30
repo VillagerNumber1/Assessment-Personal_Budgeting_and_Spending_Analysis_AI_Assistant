@@ -126,5 +126,12 @@ class SummaryTest(unittest.TestCase):
         self.assertEqual(loc["month"], "2026-11")
 
 
+class MusicTest(unittest.TestCase):
+    def test_music_status_shape(self):
+        d = app.get_music()
+        for key in ("has", "custom", "filename", "title", "description", "size"):
+            self.assertIn(key, d)
+
+
 if __name__ == "__main__":
     unittest.main()

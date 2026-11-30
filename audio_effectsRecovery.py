@@ -2,11 +2,12 @@
 
 定位：**支线功能**。有音效就播，没有就静音直接继续——绝不因为缺文件卡住录音。
 
-四个时机：
+五个时机：
     start     点 🎤 之后、开麦之前播（播完才开始采集，避免被录进去）
-    stop      停止录音之后播
+    stop      停止录音之后播；确认弹窗点「取消」也播它
     success   识别出文字、并且成功入库之后播
     fail      没识别到文字，或入库失败时播
+    confirm   确认弹窗点「确认」时播（前端放慢到 0.8 倍速）
 
 换音效：把同名文件丢进 audio_effects/ 即可，支持 .ogg / .wav / .mp3。
 注意扩展名要和真实格式一致——浏览器按扩展名给 Content-Type，
@@ -21,7 +22,7 @@ from pathlib import Path
 from config import BASE_DIR
 
 SOUNDS_DIR = BASE_DIR / "audio_effects"
-NAMES = ("start", "stop", "success", "fail")
+NAMES = ("start", "stop", "success", "fail", "confirm")
 EXTS = (".ogg", ".wav", ".mp3")
 URL_PREFIX = "/audio_effects"
 

@@ -283,11 +283,49 @@
   .key-banner { display:flex; align-items:center; gap:10px; margin:10px 0 0; padding:9px 12px;
                 border:1px solid #f0d9a8; background:#fff8e6; color:#8a6d3b; border-radius:10px;
                 font-size:12px; line-height:1.5; }
+  /* 这条必须写：.key-banner 的 display:flex 会盖掉 [hidden] 的 display:none，
+     不写的话「已经配了 key」也一直显示提醒（用户实际踩到过） */
+  .key-banner[hidden] { display:none; }
   [data-theme="dark"] .key-banner { background:#3a2f1b; border-color:#5a4620; color:#e8c98a; }
   .key-banner span { flex:1; }
   .key-banner button { border:0; background:none; color:inherit; font:inherit; cursor:pointer;
                        text-decoration:underline; white-space:nowrap; }
   .key-banner .kb-close { text-decoration:none; font-size:16px; line-height:1; opacity:.7; }
+
+  /* 彩蛋 BGM：一张卡片 + 三个按钮 */
+  .music-card { margin-top:6px; padding:14px; border:1px solid var(--line-soft);
+                border-radius:12px; background:var(--fill); }
+  .music-head { display:flex; justify-content:space-between; align-items:baseline; gap:10px; }
+  .music-head b { font-size:14px; color:var(--ink); }
+  .music-size { font-size:11px; color:var(--muted); white-space:nowrap; }
+  .music-desc { margin:6px 0 2px; font-size:12px; color:var(--ink-2); }
+  .music-file { margin:2px 0 0; font-size:11px; color:var(--muted); }
+  .music-actions { display:flex; gap:8px; margin-top:12px; }
+
+  /* osu! 式右上角横条：滑进来、不遮罩、几秒后自己收回去 */
+  .music-toast { position:fixed; top:78px; right:22px; z-index:70;
+                 display:flex; align-items:center; gap:10px; width:300px;
+                 padding:12px 14px; border-radius:12px; background:var(--card);
+                 border:1px solid var(--line); box-shadow:0 12px 34px rgba(0,0,0,.18);
+                 transform:translateX(calc(100% + 30px)); opacity:0; pointer-events:none;
+                 transition:transform .28s ease, opacity .28s ease; }
+  .music-toast.on { transform:translateX(0); opacity:1; pointer-events:auto; }
+  .mt-art { width:38px; height:38px; flex:0 0 auto; border-radius:10px;
+            background:linear-gradient(135deg, var(--accent), #8b5cf6);
+            color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; }
+  .mt-body { flex:1; min-width:0; }
+  .mt-title { font-size:13px; font-weight:600; color:var(--ink);
+              white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mt-desc { margin-top:2px; font-size:11px; color:var(--muted);
+             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .mt-close { border:0; background:none; color:var(--muted); font-size:16px;
+              line-height:1; padding:2px 4px; cursor:pointer; }
+  @media (max-width:560px) { .music-toast { left:10px; right:10px; top:70px; width:auto; } }
+
+  /* 看板娘听到音乐时轻轻晃一下（模型没有表情接口，用动作代替「微笑」） */
+  @keyframes waifu-happy { 0%,100%{transform:translateY(0)} 30%{transform:translateY(-7px)}
+                           60%{transform:translateY(-3px)} }
+  #live2d-widget canvas.waifu-happy { animation:waifu-happy .8s ease; }
 
   /* 本月 vs 上月的结论：这是「提示」的数据版，看板娘关掉也照样显示 */
   .spend-note { font-size:12px; color:var(--muted); margin:-4px 0 10px; padding-left:0; }
@@ -920,6 +958,17 @@
           </svg>
           使用说明
         </button>
+        <button type="button" class="nav" data-pane="egg">
+          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor"
+               stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4.5 10.5h15v9h-15z"/>
+            <path d="M3.5 7h17v3.5h-17z"/>
+            <path d="M12 7v12.5"/>
+            <path d="M12 7c-1.6 0-3.4-1-3.4-2.4A1.9 1.9 0 0 1 12 3.4
+                     a1.9 1.9 0 0 1 3.4 1.2C15.4 6 13.6 7 12 7Z"/>
+          </svg>
+          彩蛋
+        </button>
       </nav>
 
       <div class="panes">
@@ -1045,6 +1094,23 @@
           <p class="guide-p">都在本机 <code>data/app.db</code>；删除是软删除，可在「历史记录」里撤销，
             保留 66 天。</p>
         </section>
+
+        <section class="pane" id="pane-egg" hidden>
+          <div class="music-card">
+            <div class="music-head">
+              <b id="musicTitle">正在读取…</b>
+              <span class="music-size" id="musicSize"></span>
+            </div>
+            <p class="music-desc" id="musicDesc"></p>
+            <p class="music-file" id="musicFileHint"></p>
+            <div class="music-actions">
+              <button type="button" class="mini-btn" id="musicImport">导入</button>
+              <button type="button" class="mini-btn" id="musicPlay">播放</button>
+              <button type="button" class="mini-btn" id="musicReset">重置</button>
+            </div>
+            <input type="file" id="musicFile" accept="audio/*,.flac,.mp3,.ogg,.wav,.m4a" hidden>
+          </div>
+        </section>
       </div>
     </div>
 
@@ -1056,6 +1122,16 @@
 
 <div class="toasts" id="toasts"></div>
 
+<!-- osu! 式的小横条：从右上角滑进来，不挡任何操作 -->
+<div class="music-toast" id="musicToast" role="status" aria-live="polite">
+  <div class="mt-art">♪</div>
+  <div class="mt-body">
+    <div class="mt-title" id="musicPopTitle"></div>
+    <div class="mt-desc" id="musicPopDesc"></div>
+  </div>
+  <button type="button" class="mt-close" id="musicToastClose" title="收起">×</button>
+</div>
+
 <div class="mask" id="confirmMask" hidden>
   <div class="dialog">
     <h2 id="confirmTitle">金额确认</h2>
@@ -1066,6 +1142,8 @@
     </div>
   </div>
 </div>
+
+
 
 <!-- 账单导入：先读一遍给你看，确认了才写进库。
      解析全在后端（importer.py），这里只管送文件、摆结果。 -->
@@ -1172,6 +1250,18 @@ function waifuSay(text) {
   } catch (err) {
     /* 装饰出问题就闭嘴，绝不往上抛 */
   }
+}
+
+/* 模型没有表情接口，用轻轻晃一下代替「笑一个」；没加载就什么都不做 */
+function waifuReact() {
+  try {
+    const canvas = document.querySelector("#live2d-widget canvas");
+    if (!canvas) return;
+    canvas.classList.remove("waifu-happy");
+    void canvas.offsetWidth;
+    canvas.classList.add("waifu-happy");
+    setTimeout(() => canvas.classList.remove("waifu-happy"), 900);
+  } catch (err) {}
 }
 
 /* 右上角通知：从右边滑进来，停 4 秒再收回去；同时记进「通知」收纳处 */
@@ -1790,6 +1880,8 @@ function askConfirm(msg, title = "金额确认", lockSeconds = 3) {
       mask.hidden = true;
       ok.onclick = null;
       cancel.onclick = null;
+      if (yes) playConfirm();            // 0.8 倍速的 confirm.ogg
+      else playOne(soundStop);           // 取消：stop.ogg
       resolve(yes);
     };
     ok.onclick = () => finish(true);
@@ -2158,7 +2250,10 @@ function closeEdit() {
   savingEdit = false;                       // 关窗就把锁解开，下次打开按钮是可用的
   $("editSave").disabled = false;
 }
-$("editCancel").addEventListener("click", closeEdit);
+$("editCancel").addEventListener("click", () => {
+  playOne(soundStop);
+  closeEdit();
+});
 
 // 只有「按下」和「松开」都发生在遮罩空白处才关闭。
 // 否则在输入框里按下、拖到外面松开，click 的目标会变成共同的祖先（遮罩），误关弹窗。
@@ -2168,6 +2263,7 @@ $("editCancel").addEventListener("click", closeEdit);
 
 $("editSave").addEventListener("click", async () => {
   if (savingEdit) return;                   // 上一次还没回来，连点第二下直接忽略
+  let asked = false;                        // 中间弹过确认框，就别再补一声确认音
   // editingId 为 null = 从「没听出金额」那条路进来的，这是新建不是修改
   const isNew = editingId == null;
   $("editErr").textContent = "";
@@ -2190,6 +2286,7 @@ $("editSave").addEventListener("click", async () => {
   const future = day > todayStr()
     || (!!clock && new Date(`${day}T${clock}`) > new Date());
   if (future) {
+    asked = true;
     const yes = await askConfirm(
       `${day} ${clock || ""}`.trim() + " 还没到。确定要记一笔「以后才花」的账吗？",
       "时间在未来", 0);
@@ -2210,6 +2307,7 @@ $("editSave").addEventListener("click", async () => {
       if (!r.ok) {
         if (isTooLarge(d) && !confirmLarge) {
           // 补账说「记成」，编辑说「改成」——同一句提示放在两个场景里都通顺
+          asked = true;
           const yes = await askConfirm(
             `金额是 ${d.detail.amount_yuan} 元，${isNew ? "确定记成这个数吗？" : "确定改成这个数吗？"}`);
           if (yes) { confirmLarge = true; continue; }
@@ -2220,6 +2318,7 @@ $("editSave").addEventListener("click", async () => {
         return;
       }
       closeEdit();
+      if (!asked) playConfirm();         // 保存成功：0.8 倍速确认音（中间确认过就不重复）
       if (isNew) {
         toast("补上了", true, `${text} · ¥${(amount_cents / 100).toFixed(2)}`);
         viewMonth = thisMonth();          // 刚记的账在本月，卡片跳回本月才看得见
@@ -2267,13 +2366,25 @@ function encodeWav(samples, sampleRate) {
 
 /* 音效是支线：有就播，没有就静音继续 */
 const SFX_VOLUME = 0.7;          // 统一音量，想调大调小改这里
-let soundStart = null, soundStop = null, soundSuccess = null, soundFail = null;
+let soundStart = null, soundStop = null, soundSuccess = null, soundFail = null, soundConfirm = null;
 fetch("/api/sounds").then((r) => r.json()).then((d) => {
   soundStart = d.start || null;
   soundStop = d.stop || null;
   soundSuccess = d.success || null;
   soundFail = d.fail || null;
+  soundConfirm = d.confirm || null;
 }).catch(() => {});
+
+/* 确认音放慢到 0.8 倍速；取消走 stop.ogg（正常速度） */
+function playConfirm() {
+  if (!soundConfirm) return;
+  try {
+    const a = new Audio(soundConfirm);
+    a.volume = SFX_VOLUME;
+    a.playbackRate = 0.8;
+    a.play().catch(() => {});
+  } catch (e) {}
+}
 
 function playOne(url) {
   if (!url) return;
@@ -2530,6 +2641,96 @@ async function loadSettings() {
 function paintKeyBanner(hasKey) {
   const dismissed = localStorage.getItem("bill_key_banner_dismissed") === "1";
   $("keyBanner").hidden = !!hasKey || dismissed;
+}
+
+/* ---------- 彩蛋 BGM ---------- */
+let musicInfo = null, musicAudio = null, musicPlaying = false;
+
+function musicSizeText(n) {
+  const v = Number(n) || 0;
+  if (v >= 1024 ** 2) return (v / 1024 ** 2).toFixed(1) + " MB";
+  return Math.round(v / 1024) + " KB";
+}
+
+function paintMusic(d) {
+  musicInfo = d;
+  const has = !!d.has;
+  $("musicTitle").textContent = has ? d.title : "还没有 BGM";
+  $("musicDesc").textContent = has ? d.description
+    : "把 music.flac 放进 audio_effects/，或者在下面导入一首。";
+  $("musicSize").textContent = has ? musicSizeText(d.size) : "";
+  $("musicFileHint").textContent = has
+    ? (d.custom ? `自定义 · ${d.filename}` : `默认 · ${d.filename}`) : "";
+  $("musicPlay").disabled = !has;
+  $("musicReset").disabled = !has || !d.custom;
+  if (!has) stopMusic();
+}
+
+async function loadMusic() {
+  try {
+    const r = await fetch("/api/music");
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    paintMusic(await r.json());
+  } catch (e) {
+    $("musicTitle").textContent = "读取失败";
+    $("musicDesc").textContent = "服务没起？";
+  }
+}
+
+let musicToastTimer = null;
+
+function showMusicPopup(info) {
+  $("musicPopTitle").textContent = info.title;
+  $("musicPopDesc").textContent = info.description;
+  const el = $("musicToast");
+  el.classList.remove("on");
+  void el.offsetWidth;                 // 重新触发一次滑入
+  el.classList.add("on");
+  clearTimeout(musicToastTimer);
+  musicToastTimer = setTimeout(hideMusicPopup, 6000);
+}
+
+function hideMusicPopup() {
+  clearTimeout(musicToastTimer);
+  $("musicToast").classList.remove("on");
+}
+
+function stopMusic(reset = true) {
+  if (musicAudio) {
+    musicAudio.pause();
+    if (reset) { musicAudio.currentTime = 0; musicAudio = null; }
+  }
+  musicPlaying = false;
+  $("musicPlay").textContent = "播放";
+  if (reset) hideMusicPopup();
+}
+
+async function toggleMusic() {
+  if (musicPlaying) {                  // 暂停：保留进度，再点接着放
+    if (musicAudio) musicAudio.pause();
+    musicPlaying = false;
+    $("musicPlay").textContent = "播放";
+    hideMusicPopup();
+    return;
+  }
+  if (!musicInfo || !musicInfo.has) return;
+
+  if (!musicAudio) {
+    musicAudio = new Audio("/api/music/file?v=" + Date.now());
+    musicAudio.loop = true;
+    musicAudio.volume = 0.6;
+  }
+  try {
+    await musicAudio.play();
+  } catch (e) {
+    hint("浏览器没让播，再点一下试试", true);
+    return;
+  }
+  musicPlaying = true;
+  $("musicPlay").textContent = "暂停";
+  showMusicPopup(musicInfo);
+  waifuSay("♪ " + musicInfo.title);
+  waifuReact();
 }
 
 /* ---------- 卡片背景 ----------
@@ -2897,7 +3098,11 @@ async function confirmImport() {
 
 $("importBtn").addEventListener("click", () => openImport());
 $("importPick").addEventListener("click", () => $("importFile").click());
-$("importCancel").addEventListener("click", () => { if (!importBusy) closeImport(); });
+$("importCancel").addEventListener("click", () => {
+  if (importBusy) return;
+  playOne(soundStop);
+  closeImport();
+});
 $("importConfirm").addEventListener("click", confirmImport);
 $("importFile").addEventListener("change", (e) => {
   previewImport(e.target.files[0]);
@@ -3181,14 +3386,19 @@ $("settingsNav").addEventListener("click", (e) => {
     p.hidden = p.id !== "pane-" + pane;
   });
   if (pane === "history") loadOps();
+  if (pane === "egg") loadMusic();
 });
 
 $("settingsBtn").addEventListener("click", () => {
   blurComposer();
   $("settingsMask").hidden = false;
   loadSettings();
+  loadMusic();
 });
-$("settingsClose").addEventListener("click", () => { $("settingsMask").hidden = true; });
+$("settingsClose").addEventListener("click", () => {
+  playOne(soundStop);
+  $("settingsMask").hidden = true;
+});
 
 /* 卡片右侧那三格：点任意一行都跳到「预算」栏（用事件委托，三行共用一个入口）。
    焦点落在该改的那一格：本月单独设过就改当月，否则改「每月默认」——不然新用户
@@ -3235,6 +3445,49 @@ $("keyBannerClose").addEventListener("click", () => {
 $("keyBannerGo").addEventListener("click", () => {
   openSettingsPane("model");
 });
+
+/* ---------- 彩蛋按钮 ---------- */
+$("musicImport").addEventListener("click", () => $("musicFile").click());
+
+$("musicFile").addEventListener("change", async () => {
+  const file = $("musicFile").files[0];
+  if (!file) return;
+  const form = new FormData();
+  form.append("file", file);
+  hint("正在导入 BGM…");
+  try {
+    const r = await fetch("/api/music", { method: "POST", body: form });
+    const d = await r.json();
+    if (!r.ok) { hint(d.detail || "导入失败", true); return; }
+    stopMusic();
+    paintMusic(d);
+    toast("BGM 已换成：" + d.title);
+    await toggleMusic();                 // 导入完直接播，弹窗就是新文件名
+  } catch (err) {
+    hint("导入失败：" + err.message, true);
+  } finally {
+    $("musicFile").value = "";
+  }
+});
+
+$("musicPlay").addEventListener("click", toggleMusic);
+
+$("musicReset").addEventListener("click", async () => {
+  const yes = await askConfirm("删掉导入的 BGM，回到默认那首？", "重置 BGM", 0);
+  if (!yes) return;
+  stopMusic();
+  try {
+    const r = await fetch("/api/music", { method: "DELETE" });
+    const d = await r.json();
+    if (!r.ok) { toast(d.detail || "重置失败", false); return; }
+    paintMusic(d);
+    toast("已回到默认 BGM");
+  } catch (err) {
+    toast("重置失败：" + err.message, false);
+  }
+});
+
+$("musicToastClose").addEventListener("click", hideMusicPopup);
 
 $("keySave").addEventListener("click", async () => {
   const value = $("keyInput").value.trim();
