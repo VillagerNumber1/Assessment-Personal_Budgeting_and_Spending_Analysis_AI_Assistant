@@ -302,26 +302,6 @@
   .music-file { margin:2px 0 0; font-size:11px; color:var(--muted); }
   .music-actions { display:flex; gap:8px; margin-top:12px; }
 
-  /* osu! 式右上角横条：滑进来、不遮罩、几秒后自己收回去 */
-  .music-toast { position:fixed; top:78px; right:22px; z-index:70;
-                 display:flex; align-items:center; gap:10px; width:300px;
-                 padding:12px 14px; border-radius:12px; background:var(--card);
-                 border:1px solid var(--line); box-shadow:0 12px 34px rgba(0,0,0,.18);
-                 transform:translateX(calc(100% + 30px)); opacity:0; pointer-events:none;
-                 transition:transform .28s ease, opacity .28s ease; }
-  .music-toast.on { transform:translateX(0); opacity:1; pointer-events:auto; }
-  .mt-art { width:38px; height:38px; flex:0 0 auto; border-radius:10px;
-            background:linear-gradient(135deg, var(--accent), #8b5cf6);
-            color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; }
-  .mt-body { flex:1; min-width:0; }
-  .mt-title { font-size:13px; font-weight:600; color:var(--ink);
-              white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mt-desc { margin-top:2px; font-size:11px; color:var(--muted);
-             white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .mt-close { border:0; background:none; color:var(--muted); font-size:16px;
-              line-height:1; padding:2px 4px; cursor:pointer; }
-  @media (max-width:560px) { .music-toast { left:10px; right:10px; top:70px; width:auto; } }
-
   /* 看板娘听到音乐时轻轻晃一下（模型没有表情接口，用动作代替「微笑」） */
   @keyframes waifu-happy { 0%,100%{transform:translateY(0)} 30%{transform:translateY(-7px)}
                            60%{transform:translateY(-3px)} }
@@ -1121,16 +1101,6 @@
 </div>
 
 <div class="toasts" id="toasts"></div>
-
-<!-- osu! 式的小横条：从右上角滑进来，不挡任何操作 -->
-<div class="music-toast" id="musicToast" role="status" aria-live="polite">
-  <div class="mt-art">♪</div>
-  <div class="mt-body">
-    <div class="mt-title" id="musicPopTitle"></div>
-    <div class="mt-desc" id="musicPopDesc"></div>
-  </div>
-  <button type="button" class="mt-close" id="musicToastClose" title="收起">×</button>
-</div>
 
 <div class="mask" id="confirmMask" hidden>
   <div class="dialog">
@@ -2365,7 +2335,7 @@ function encodeWav(samples, sampleRate) {
 }
 
 /* 音效是支线：有就播，没有就静音继续 */
-const SFX_VOLUME = 0.7;          // 统一音量，想调大调小改这里
+const SFX_VOLUME = 0.8;          // 统一音量，想调大调小改这里
 let soundStart = null, soundStop = null, soundSuccess = null, soundFail = null, soundConfirm = null;
 fetch("/api/sounds").then((r) => r.json()).then((d) => {
   soundStart = d.start || null;
@@ -2677,24 +2647,6 @@ async function loadMusic() {
   }
 }
 
-let musicToastTimer = null;
-
-function showMusicPopup(info) {
-  $("musicPopTitle").textContent = info.title;
-  $("musicPopDesc").textContent = info.description;
-  const el = $("musicToast");
-  el.classList.remove("on");
-  void el.offsetWidth;                 // 重新触发一次滑入
-  el.classList.add("on");
-  clearTimeout(musicToastTimer);
-  musicToastTimer = setTimeout(hideMusicPopup, 6000);
-}
-
-function hideMusicPopup() {
-  clearTimeout(musicToastTimer);
-  $("musicToast").classList.remove("on");
-}
-
 function stopMusic(reset = true) {
   if (musicAudio) {
     musicAudio.pause();
@@ -2702,7 +2654,6 @@ function stopMusic(reset = true) {
   }
   musicPlaying = false;
   $("musicPlay").textContent = "播放";
-  if (reset) hideMusicPopup();
 }
 
 async function toggleMusic() {
@@ -2710,15 +2661,19 @@ async function toggleMusic() {
     if (musicAudio) musicAudio.pause();
     musicPlaying = false;
     $("musicPlay").textContent = "播放";
-    hideMusicPopup();
     return;
   }
   if (!musicInfo || !musicInfo.has) return;
 
   if (!musicAudio) {
     musicAudio = new Audio("/api/music/file?v=" + Date.now());
-    musicAudio.loop = true;
     musicAudio.volume = 0.6;
+    // 播完就停：不循环，按钮回到「播放」，下次再点从头放
+    musicAudio.addEventListener("ended", () => {
+      musicPlaying = false;
+      $("musicPlay").textContent = "播放";
+      if (musicAudio) musicAudio.currentTime = 0;
+    });
   }
   try {
     await musicAudio.play();
@@ -2728,7 +2683,8 @@ async function toggleMusic() {
   }
   musicPlaying = true;
   $("musicPlay").textContent = "暂停";
-  showMusicPopup(musicInfo);
+  // 复用现有的右上角通知：会同时进「通知」列表，内容都看得到
+  toast("♪ " + musicInfo.title, true, musicInfo.description);
   waifuSay("♪ " + musicInfo.title);
   waifuReact();
 }
@@ -3276,7 +3232,10 @@ $("importMask").addEventListener("mousedown", (e) => {
   importDown = e.target === $("importMask");
 });
 $("importMask").addEventListener("click", (e) => {
-  if (e.target === $("importMask") && importDown && !importBusy) closeImport();
+  if (e.target === $("importMask") && importDown && !importBusy) {
+    playOne(soundStop);                // 点遮罩关窗，和「关闭」同一声
+    closeImport();
+  }
   importDown = false;
 });
 
@@ -3432,7 +3391,10 @@ $("budMonth").addEventListener("change", () => saveBudgetMonth($("budMonth").val
 let settingsDown = false;
 $("settingsMask").addEventListener("mousedown", (e) => { settingsDown = e.target === $("settingsMask"); });
 $("settingsMask").addEventListener("click", (e) => {
-  if (e.target === $("settingsMask") && settingsDown) $("settingsMask").hidden = true;
+  if (e.target === $("settingsMask") && settingsDown) {
+    playOne(soundStop);                // 点遮罩关窗，和「关闭」同一声
+    $("settingsMask").hidden = true;
+  }
   settingsDown = false;
 });
 
@@ -3487,7 +3449,7 @@ $("musicReset").addEventListener("click", async () => {
   }
 });
 
-$("musicToastClose").addEventListener("click", hideMusicPopup);
+
 
 $("keySave").addEventListener("click", async () => {
   const value = $("keyInput").value.trim();
