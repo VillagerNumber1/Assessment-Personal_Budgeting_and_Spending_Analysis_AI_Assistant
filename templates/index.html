@@ -642,7 +642,8 @@
   .when-row { display:flex; gap:10px; }
   .when-row > div { flex:1; min-width:0; }
   .dialog .actions { display:flex; justify-content:flex-end; gap:8px; margin-top:18px; }
-  .dialog .actions button { padding:8px 16px; border-radius:10px; border:1px solid var(--line); background:var(--field); cursor:pointer; }
+  .dialog .actions button { padding:8px 16px; border-radius:10px; border:1px solid var(--line);
+                            background:var(--field); color:var(--ink); cursor:pointer; }
   .dialog .actions .primary { background:var(--accent); border-color:var(--accent); color:#fff; }
   .dialog .actions .primary:disabled { background:#cbd5e1; border-color:#cbd5e1; color:#fff; cursor:not-allowed; }
 
@@ -1175,7 +1176,7 @@
 
     <div class="err" id="importErr"></div>
     <div class="actions">
-      <button type="button" id="importCancel">关闭</button>
+      <button type="button" id="importCancel" class="primary">关闭</button>
       <button type="button" id="importConfirm" class="primary" disabled>导入 0 条</button>
     </div>
   </div>
@@ -3236,6 +3237,23 @@ $("attachBtn").addEventListener("click", () => $("attachFile").click());
 $("attachFile").addEventListener("change", (e) => {
   routeAttachedFile(e.target.files[0]);
   e.target.value = "";                 // 同一个文件再选一次也要能触发 change
+});
+
+/* Ctrl+V：剪贴板里是图片 / CSV / Excel，就跟回形针、拖拽走同一条分流；
+   纯文本不拦，正常粘进输入框。 */
+$("text").addEventListener("paste", (e) => {
+  const dt = e.clipboardData;
+  if (!dt) return;
+  let files = Array.from(dt.files || []);
+  if (!files.length) {
+    files = Array.from(dt.items || [])
+      .filter((it) => it.kind === "file")
+      .map((it) => it.getAsFile())
+      .filter(Boolean);
+  }
+  if (!files.length) return;           // 纯文本：交回浏览器默认粘贴
+  e.preventDefault();
+  routeAttachedFile(files[0]);
 });
 
 /* 文件直接拖到聊天框：跟回形针走同一条分流，不另写一份判断 */
