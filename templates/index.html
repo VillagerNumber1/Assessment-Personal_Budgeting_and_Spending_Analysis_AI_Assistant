@@ -2423,11 +2423,29 @@ function playAndWait(url, timeoutMs = 4000) {
 }
 
 async function startRec() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    hint("当前页面用不了麦克风：请用 http://127.0.0.1 或 https 打开", true);
+    return;
+  }
   if (soundStart) {
     hint("准备中…（音效播完就开始录）");
     await playAndWait(soundStart);            // 播完才开麦，避免把音效录进去
   }
-  micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+  } catch (err) {
+    const name = err && err.name;
+    let msg = "麦克风打不开：" + ((err && err.message) || "未知错误");
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      msg = "没找到麦克风：插一个麦克风，或在系统声音设置里确认输入设备";
+    } else if (name === "NotAllowedError" || name === "SecurityError") {
+      msg = "麦克风权限被拒绝了：在浏览器地址栏允许麦克风，再点一次";
+    } else if (name === "NotReadableError" || name === "TrackStartError") {
+      msg = "麦克风被别的程序占用了：关掉会议 / 录音软件再试";
+    }
+    hint(msg, true);
+    return;
+  }
   audioCtx = new AudioContext({ sampleRate: 16000 });
   const src = audioCtx.createMediaStreamSource(micStream);
   procNode = audioCtx.createScriptProcessor(4096, 1, 1);
