@@ -593,8 +593,7 @@ def check_vague_date(item: dict, given: str | None) -> None:
     if item["vague"] and not given:
         raise HTTPException(
             status_code=400,
-            detail=f"「{item['vague']}」听不出具体是哪天。换成「昨天」「前天」这种说法，"
-                   f"或者先记一笔、再用「编辑」改日期。")
+            detail="不支持模糊日期，请使用「昨天」等明确说法")
 
 
 @app.post("/api/transactions")

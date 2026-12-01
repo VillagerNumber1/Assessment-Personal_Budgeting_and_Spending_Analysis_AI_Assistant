@@ -38,8 +38,9 @@ class MusicTest(unittest.TestCase):
         d = music.current()
         self.assertTrue(d["has"])
         self.assertFalse(d["custom"])
-        self.assertEqual(d["title"], "尾澤拓実 - 眠")
-        self.assertIn("英语听说", d["description"])
+        self.assertEqual(d["title"], "陈致逸 - 旅人")
+        self.assertIn("分享给全体评委", d["description"])
+        self.assertIn("眺望", d["lyrics"])
 
     def test_default_ignores_other_audio_files(self):
         (self.sounds / "start.ogg").write_bytes(b"x")
@@ -75,7 +76,7 @@ class MusicTest(unittest.TestCase):
         self.assertTrue(music.current()["custom"])
         d = music.reset()
         self.assertFalse(d["custom"])
-        self.assertEqual(d["title"], "尾澤拓実 - 眠")
+        self.assertEqual(d["title"], "陈致逸 - 旅人")
         self.assertFalse((self.data / "bgm.mp3").exists())
         self.assertFalse(music.META.exists())
 

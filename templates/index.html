@@ -299,6 +299,17 @@
   .music-head b { font-size:14px; color:var(--ink); }
   .music-size { font-size:11px; color:var(--muted); white-space:nowrap; }
   .music-desc { margin:6px 0 2px; font-size:12px; color:var(--ink-2); }
+  .music-desc-wrap { position:relative; display:inline-block; max-width:100%; }
+  .music-desc-wrap.has-lyrics .music-desc { display:inline-block; cursor:help;
+    border-bottom:1px dashed var(--line); }
+  .lyrics-tip { display:none; position:absolute; left:0; top:calc(100% + 6px); z-index:20;
+                width:min(380px, 72vw); max-height:280px; overflow:auto;
+                padding:10px 12px; border-radius:10px; border:1px solid var(--line);
+                background:var(--card); color:var(--ink-2);
+                box-shadow:0 10px 28px rgba(0,0,0,.16);
+                font-size:11px; line-height:1.6; white-space:pre-line; }
+  .music-desc-wrap.has-lyrics:hover .lyrics-tip,
+  .music-desc-wrap.has-lyrics.show .lyrics-tip { display:block; }
   .music-file { margin:2px 0 0; font-size:11px; color:var(--muted); }
   .music-actions { display:flex; gap:8px; margin-top:12px; }
 
@@ -1048,31 +1059,31 @@
         </section>
 
         <section class="pane" id="pane-guide" hidden>
-          <p class="ops-note">* 30 秒上手。记不住也没关系，随时回来翻。</p>
+          <p class="ops-note">要好好管理自己的开销哦~</p>
 
           <div class="guide-h">一句话记账</div>
-          <p class="guide-p"><code>昨天打车32</code>、<code>午饭25</code> 直接记；
-            <code>22点打车32</code> 会带上时刻。回车提交，Shift+回车换行。</p>
-          <p class="guide-p"><code>四个舍友aa 15.6</code> 自动按 4 人平摊；除不尽会弹框让你确认。</p>
-          <p class="guide-p">「最近」「上周」这种说不清日期的会被拦下，不替你编日期。</p>
+          <p class="guide-p">支持日期和时刻识别，比如 <code>昨天22点打车32</code>。</p>
+          <p class="guide-p"><code>四个舍友aa 7.8</code> 会自动按 4 人平摊；除不尽会弹窗再确认。</p>
+          <p class="guide-p"><code>最近</code>、<code>上周</code> 这类模糊日期会被拦下，提醒你重新输入。</p>
 
           <div class="guide-h">问账</div>
-          <p class="guide-p"><code>上个月吃饭花了多少</code>、<code>这个月还剩下多少</code>；
-            问具体某天（<code>10月1日花了多少</code>）会把卡片和流水翻到那天。</p>
+          <p class="guide-p"><code>上个月吃饭花了多少</code>、<code>这个月还剩下多少</code>；</p>
+          <p class="guide-p">问具体某天（<code>10月1日花了多少</code>）会把卡片和流水翻到那天。</p>
 
           <div class="guide-h">小票 / 截图</div>
-          <p class="guide-p">点聊天框左下角的回形针，或把图拖进去；读出金额后要你确认才入库，
-            读不出会直接说「没读懂」。</p>
+          <p class="guide-p">点聊天框左下角的回形针，也可以直接把文件拖进聊天框；</p>
+          <p class="guide-p">读出金额后需要确认才入库，识别不了会提示「没读懂」。</p>
 
           <div class="guide-h">导入账单</div>
-          <p class="guide-p">微信 / 支付宝的 CSV、Excel 都行；先预览，可筛选勾选，重复的自动跳过。</p>
+          <p class="guide-p">微信 / 支付宝的 CSV、Excel 都可以；</p>
+          <p class="guide-p">先预览，可筛选勾选，重复的会自动跳过。</p>
 
           <div class="guide-h">预算</div>
-          <p class="guide-p">卡片右栏设置；花到 85% 转黄、95% 转红，超支直接写「超支 ¥xxx」。</p>
+          <p class="guide-p">可以在「卡片右栏」或「预算」设置里改；</p>
+          <p class="guide-p">花到 85% 变黄、95% 及以上变红，超支直接写「超支 ¥xxx」。</p>
 
           <div class="guide-h">数据在哪</div>
-          <p class="guide-p">都在本机 <code>data/app.db</code>；删除是软删除，可在「历史记录」里撤销，
-            保留 66 天。</p>
+          <p class="guide-p">在本机 <code>data/app.db</code>；删除后可在「历史记录」里撤销，保留 66 天。</p>
         </section>
 
         <section class="pane" id="pane-egg" hidden>
@@ -1081,7 +1092,10 @@
               <b id="musicTitle">正在读取…</b>
               <span class="music-size" id="musicSize"></span>
             </div>
-            <p class="music-desc" id="musicDesc"></p>
+            <div class="music-desc-wrap" id="musicDescWrap" tabindex="0">
+              <p class="music-desc" id="musicDesc"></p>
+              <div class="lyrics-tip" id="lyricsTip"></div>
+            </div>
             <p class="music-file" id="musicFileHint"></p>
             <div class="music-actions">
               <button type="button" class="mini-btn" id="musicImport">导入</button>
@@ -1916,7 +1930,9 @@ async function createNow(text) {
         hint("已取消，没有记这一笔");
         return null;
       }
-      hint("存不进：" + detailMsg(d), true);
+      playOne(soundFail);
+      const m = detailMsg(d);
+      hint(m.startsWith("不支持") ? m : "存不进：" + m, true);
       waifuSay("这个我存不进去…");
       return null;
     }
@@ -2000,14 +2016,32 @@ $("form").addEventListener("submit", async (e) => {
     $("qtext").value = text;
     hint("这句像是查账，帮你查了一下");
     flashSearch();                   // 闪两下，提醒「答案在上面的搜索框下面」
-    await askQuery(text);
+    try {
+      await askQuery(text);
+      if (voiceSend) playOne(soundSuccess);   // 语音识别 + 发送成功，才响
+    } catch (err) {
+      if (voiceSend) playOne(soundFail);
+    } finally {
+      voiceSend = false;
+    }
     return;
   }
 
   const btn = $("send");
   btn.disabled = true;
-  try { await create(text); $("text").value = ""; paintComposer(); }
-  finally { btn.disabled = false; $("text").focus(); }
+  try {
+    const saved = await create(text);
+    $("text").value = "";
+    paintComposer();
+    if (saved && voiceSend) playOne(soundSuccess);   // 入库成功才响
+  } catch (err) {
+    if (voiceSend) playOne(soundFail);
+    hint("存不进：" + err.message, true);
+  } finally {
+    voiceSend = false;
+    btn.disabled = false;
+    $("text").focus();
+  }
 });
 
 /* ---------- 自然语言查账 ---------- */
@@ -2337,6 +2371,7 @@ function encodeWav(samples, sampleRate) {
 /* 音效是支线：有就播，没有就静音继续 */
 const SFX_VOLUME = 0.8;          // 统一音量，想调大调小改这里
 let soundStart = null, soundStop = null, soundSuccess = null, soundFail = null, soundConfirm = null;
+let voiceSend = false;          // 这次提交是不是语音识别填进来的（决定成功音什么时候响）
 fetch("/api/sounds").then((r) => r.json()).then((d) => {
   soundStart = d.start || null;
   soundStop = d.stop || null;
@@ -2433,6 +2468,7 @@ async function stopRec() {
 
   // 语音只有云端一条路：没配 key 就别上传了，直接说清楚（比等服务端报错快）
   if (!hasKeyCache) {
+    playOne(soundFail);
     hint("未配置 API Key：语音识别用不了，去「设置 → 模型」里填一个", true);
     return;
   }
@@ -2442,7 +2478,7 @@ async function stopRec() {
   form.append("file", encodeWav(merged, rate), "rec.wav");
   const r = await fetch("/api/transcribe", { method: "POST", body: form });
   const d = await r.json();
-  if (!r.ok) { hint("识别失败：" + (d.detail || "未知错误"), true); return; }
+  if (!r.ok) { playOne(soundFail); hint("识别失败：" + (d.detail || "未知错误"), true); return; }
   const text = (d.text || "").trim();
   if (!text) { playOne(soundFail); hint("没听清，再说一次？", true); return; }
 
@@ -2453,7 +2489,8 @@ async function stopRec() {
   // 后面的判断（是不是问句、要不要弹编辑框）跟打字走完全同一条路。
   $("text").value = text;
   paintComposer();
-  playOne(soundSuccess);
+  // 成功音不在这里放：等这次发送真的入库 / 查账成功再响（见 submit 处理）
+  voiceSend = true;
   $("form").requestSubmit();
 }
 
@@ -2627,7 +2664,10 @@ function paintMusic(d) {
   const has = !!d.has;
   $("musicTitle").textContent = has ? d.title : "还没有 BGM";
   $("musicDesc").textContent = has ? d.description
-    : "把 music.flac 放进 audio_effects/，或者在下面导入一首。";
+    : "把 music.mp3（或 music.flac）放进 audio_effects/，或者在下面导入一首。";
+  const lyrics = has ? (d.lyrics || "") : "";
+  $("musicDescWrap").classList.toggle("has-lyrics", !!lyrics);
+  $("lyricsTip").textContent = lyrics;
   $("musicSize").textContent = has ? musicSizeText(d.size) : "";
   $("musicFileHint").textContent = has
     ? (d.custom ? `自定义 · ${d.filename}` : `默认 · ${d.filename}`) : "";
@@ -3433,6 +3473,16 @@ $("musicFile").addEventListener("change", async () => {
 });
 
 $("musicPlay").addEventListener("click", toggleMusic);
+
+/* 歌词提示：桌面悬停就出，触屏点一下也能看；移开/ Esc 收起 */
+const descWrap = $("musicDescWrap");
+descWrap.addEventListener("click", () => {
+  if (descWrap.classList.contains("has-lyrics")) descWrap.classList.toggle("show");
+});
+descWrap.addEventListener("mouseleave", () => descWrap.classList.remove("show"));
+descWrap.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") descWrap.classList.remove("show");
+});
 
 $("musicReset").addEventListener("click", async () => {
   const yes = await askConfirm("删掉导入的 BGM，回到默认那首？", "重置 BGM", 0);

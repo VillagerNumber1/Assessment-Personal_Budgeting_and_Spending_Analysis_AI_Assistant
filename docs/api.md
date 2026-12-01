@@ -30,7 +30,7 @@
 | POST | `/api/background` | 上传 / 替换卡片背景（multipart，png / jpg / webp / gif，8 MB 以内） |
 | DELETE | `/api/background` | 恢复默认渐变，顺手把图删掉 |
 | GET | `/api/sounds` | 哪些音效可用 |
-| GET | `/api/music` | BGM 信息：标题 / 描述 / 来源（自定义 / 默认） |
+| GET | `/api/music` | BGM 信息：标题 / 描述 / 歌词 / 来源（自定义 / 默认） |
 | GET | `/api/music/file` | 返回当前 BGM 文件（支持 Range，浏览器能拖进度条） |
 | POST | `/api/music` | 导入自定义 BGM（multipart，40 MB 以内；标题取文件名） |
 | DELETE | `/api/music` | 重置：删掉导入的，回到 `audio_effects/` 里的默认 |

@@ -16,8 +16,22 @@ META = DATA_DIR / "bgm.json"
 CUSTOM_STEM = "bgm"
 EXTS = (".mp3", ".flac", ".ogg", ".wav", ".m4a")
 
-DEFAULT_TITLE = "尾澤拓実 - 眠"
-DEFAULT_DESC = "某次英语听说考试听到的bgm~"
+DEFAULT_TITLE = "陈致逸 - 旅人"
+DEFAULT_DESC = "分享给全体评委、所有师生和朋友们。"
+DEFAULT_LYRICS = """眺望 那旷野之外的山岗
+岁月 静谧地滋长
+吹响 和一首山高与水长
+路悠长 旅人身披霞光
+笛声悠扬 翻阅着四季风光
+微弱星光在指引着方向
+落花轻扬诉一段尘封过往
+同路人 你曾对我讲过
+回望 那山山水水的跌宕
+时光 打磨了面庞
+吹响 那一首山高与水长
+路漫长 旅人天涯何方
+候鸟翱翔 穿越过星辰海洋
+追寻着远方"""
 CUSTOM_DESC = "自定义BGM~"
 
 
@@ -60,6 +74,7 @@ def current() -> dict:
             "has": True, "custom": True, "filename": custom.name,
             "title": str(meta.get("title") or custom.stem),
             "description": str(meta.get("description") or CUSTOM_DESC),
+            "lyrics": "",
             "size": custom.stat().st_size,
         }
 
@@ -68,12 +83,13 @@ def current() -> dict:
         return {
             "has": True, "custom": False, "filename": default.name,
             "title": DEFAULT_TITLE, "description": DEFAULT_DESC,
+            "lyrics": DEFAULT_LYRICS,
             "size": default.stat().st_size,
         }
 
     return {
         "has": False, "custom": False, "filename": "",
-        "title": "", "description": "", "size": 0,
+        "title": "", "description": "", "lyrics": "", "size": 0,
     }
 
 
