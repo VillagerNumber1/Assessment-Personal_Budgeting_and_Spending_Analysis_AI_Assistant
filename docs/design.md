@@ -184,3 +184,4 @@ DeepSeek 的 OCR 工具接口（`/v1/tools/ocr`）能吃，但只回纯文本、
 ```
 
 界面截图在 `assets/`；接口列表和逐条功能验证方式在 README。
+更细的实现细节和踩坑见 [technical.md](technical.md)；看板娘见 [live2d.md](live2d.md)。

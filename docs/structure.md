@@ -30,11 +30,14 @@ samples/receipt_demo.png  演示用小票图（合成，不含真实信息）
 .env.example              密钥模板
 ROADMAP.txt               冲刺计划与交付清单
 docs/design.md            方案设计、问题与解决、未完成的部分及原因
+docs/technical.md         详细技术说明（从 README 拆出来的实现细节与踩坑）
+docs/live2d.md            看板娘单独说明（纯装饰）
 docs/api.md               接口清单（本文档的邻居）
 docs/structure.md         本文件
 tests/                    入库的单元测试（标准库 unittest，不联网、不碰真数据）
 assets/                   README 截图
 Legacy_OutOfDate/         已冻结的桌面原型（见 README 文末）
+Legacy_OutOfDate/WHISPER.md  本地 whisper 的静音过滤留档（主程序已移除）
 ```
 
 ## 为什么这么分
