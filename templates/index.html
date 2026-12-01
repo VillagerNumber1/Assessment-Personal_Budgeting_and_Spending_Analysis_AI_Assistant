@@ -1949,6 +1949,7 @@ async function createNow(text) {
       hint(`记了 ${d.items.length} 笔：` + parts.join("　·　"));
       viewMonth = thisMonth();          // 刚记的账在本月，卡片跳回本月才看得见
       await load();                    // 先刷新统计，spendWarn 才是含这一笔的
+      await loadOps();                 // 历史记录里马上能看到这几笔
       waifuSay(spendWarn || "记好啦");
       return d.items[0].parsed;
     }
@@ -1965,6 +1966,7 @@ async function createNow(text) {
       + `<b>${p.kind === "income" ? "+" : "−"}¥${p.amount_yuan}</b> · ${esc(p.occurred_at)}`);
     viewMonth = thisMonth();            // 刚记的账在本月，卡片跳回本月才看得见
     await load();                      // 先刷新统计，spendWarn 才是含这一笔的
+    await loadOps();                   // 历史记录里马上能看到这一笔
     waifuSay(spendWarn || "记好啦");
     return p;
   }
@@ -2330,6 +2332,7 @@ $("editSave").addEventListener("click", async () => {
       } else {
         hint("已保存修改");
         await load();
+        await loadOps();       // 修改史 / 操作历史马上同步
       }
       return;
     }
@@ -3279,14 +3282,20 @@ $("importMask").addEventListener("click", (e) => {
 });
 
 async function deleteTx(id) {
+  // 先把这一行的文字/金额记下来，删完 toast 能说清楚删的是哪笔
+  const btn = document.querySelector(`[data-del="${id}"]`);
+  const li = btn ? btn.closest("li") : null;
+  const text = li?.querySelector(".txt")?.textContent?.trim() || "";
+  const amt = li?.querySelector(".amt")?.textContent?.trim() || "";
+
   const ok = await askConfirm("确定删除这笔账吗？删除后可以在「历史记录」里撤销。", "删除确认", 0);
   if (!ok) return;
   const r = await fetch("/api/transactions/" + id, { method: "DELETE" });
   const d = await r.json();
   if (!r.ok) { hint("删不掉：" + (d.detail || "未知错误"), true); return; }
-  toast("已删除，可在历史记录里撤销");
+  toast("已删除", true, [text, amt].filter(Boolean).join(" · "));
   await load();
-  if (!$("pane-history").hidden) await loadOps();
+  await loadOps();             // 历史记录里马上多一条「删除」，不用等下次打开
 }
 
 /* ---------- 操作历史 ---------- */
@@ -3367,7 +3376,11 @@ $("opsList").addEventListener("click", async (e) => {
   const r = await fetch("/api/operations/" + btn.dataset.op + "/undo", { method: "POST" });
   const d = await r.json();
   if (!r.ok) { toast(d.detail || "撤销失败", false); return; }
-  toast("已撤销");
+  // 说清楚撤销的是哪一条：类型 + 当时那句话
+  const li = btn.closest("li");
+  const kind = li?.querySelector(".kind")?.textContent?.trim() || "";
+  const txt = li?.querySelector(".txt")?.textContent?.trim() || "";
+  toast("已撤销", true, [kind, txt].filter(Boolean).join(" · "));
   await loadOps();
   await load();
 });
@@ -3602,6 +3615,23 @@ load();
   "use strict";
 
   if (window.Live2DWaifu) return;
+
+  /* 点模型会触发它自带的语音（haru 的 snd/*.mp3），L2Dwidget 没有音量配置，
+     默认 100% 有点吵。这里只拦「/snd/ 下的音频」，记账音效和 BGM 都不受影响。 */
+  (function quietModelVoice() {
+    var raw = HTMLMediaElement.prototype.play;
+    if (!raw || raw.__waifuQuiet) return;
+    function patched() {
+      try {
+        if (this instanceof HTMLAudioElement && /\/snd\/[^/]+\.(mp3|wav|ogg)/i.test(this.src || "")) {
+          this.volume = 0.2;
+        }
+      } catch (err) { /* 装饰出问题不往外抛 */ }
+      return raw.apply(this, arguments);
+    }
+    patched.__waifuQuiet = true;
+    HTMLMediaElement.prototype.play = patched;
+  })();
 
   var CFG = {
     // 按顺序尝试；同一个 base 既取代码也取模型，命中哪个就整套用哪个

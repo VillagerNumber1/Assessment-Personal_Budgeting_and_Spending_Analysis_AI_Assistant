@@ -29,6 +29,23 @@
 
   if (window.Live2DWaifu) return;
 
+  /* 点模型会触发它自带的语音（haru 的 snd/*.mp3），L2Dwidget 没有音量配置，
+     默认 100% 有点吵。这里只拦「/snd/ 下的音频」，记账音效和 BGM 都不受影响。 */
+  (function quietModelVoice() {
+    var raw = HTMLMediaElement.prototype.play;
+    if (!raw || raw.__waifuQuiet) return;
+    function patched() {
+      try {
+        if (this instanceof HTMLAudioElement && /\/snd\/[^/]+\.(mp3|wav|ogg)/i.test(this.src || "")) {
+          this.volume = 0.2;
+        }
+      } catch (err) { /* 装饰出问题不往外抛 */ }
+      return raw.apply(this, arguments);
+    }
+    patched.__waifuQuiet = true;
+    HTMLMediaElement.prototype.play = patched;
+  })();
+
   var CFG = {
     // 按顺序尝试；同一个 base 既取代码也取模型，命中哪个就整套用哪个
     mirrors: [
