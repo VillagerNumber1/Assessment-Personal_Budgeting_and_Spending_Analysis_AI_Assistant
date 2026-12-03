@@ -12,12 +12,15 @@ soundfile==0.14.0
 numpy==2.5.5
 
 # 修正 whisper 中文常见的繁体输出（t2s = 繁体转简体）
-opencc-python-reimplemented
+opencc-python-reimplemented==0.1.7
 
 # ---- 服务端（网页版）----
 fastapi==0.165.0
 uvicorn[standard]==0.54.0
 python-multipart==0.0.34
+
+# 云端调用的 HTTP 客户端：LLM 兜底、小票 OCR、语音识别、天气推送都走它
+requests==2.34.2
 
 # ---- 后面会用到，先不装 ----
 # sqlalchemy

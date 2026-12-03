@@ -17,7 +17,9 @@ services:
     image: bill-assistant:latest
     container_name: bill-assistant
     ports:
-      - "8000:8000"
+      # 只发布到回环地址：应用没有登录，绑 0.0.0.0 时同网段的人能直接读写账本、
+      # 顺手烧掉你的 API 额度。要在局域网给手机用时，再临时改成 "8000:8000"。
+      - "127.0.0.1:8000:8000"
     # 密钥从 .env 注入容器，不打进镜像
     env_file:
       - .env
