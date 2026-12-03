@@ -443,7 +443,8 @@
   .pager { display:flex; align-items:center; justify-content:center; gap:14px; margin-top:14px; }
   .pager[hidden] { display:none; }
   .pager button { padding:6px 14px; border:1px solid var(--line); background:var(--card);
-                  border-radius:9px; font-size:12px; color:var(--ink-4); cursor:pointer; }
+                  border-radius:9px; font-size:12px; color:var(--ink-4); cursor:pointer;
+                  white-space:nowrap; }
   .pager button:disabled { opacity:.4; cursor:default; }
   .pager span { font-size:12px; color:var(--muted); }
   /* 跳转：页码输入框，超出范围会自动夹到首页/末页 */
@@ -616,10 +617,14 @@
   .amt-mini { color:var(--muted-2); font-size:11px; margin-left:6px; font-weight:400; }
 
   /* 遮罩用中性灰：原来带蓝调（rgba(15,23,42)）会跟卡片蓝混在一起 */
-  .mask { position:fixed; inset:0; background:var(--mask); display:flex;
+  /* 遮罩必须在右下角三个入口之上：手机端弹窗几乎占满屏幕，
+     不给 z-index 时 z-index:50 的按钮会压住弹窗、甚至挡住「关闭」（2026-12-03 修） */
+  .mask { position:fixed; inset:0; background:var(--mask); display:flex; z-index:100;
           align-items:center; justify-content:center; padding:16px; }
   .mask[hidden] { display:none; }
   .dialog { background:var(--surface); border-radius:16px; padding:22px 24px; width:100%; max-width:400px;
+            /* 小屏 / 矮窗口里别把弹窗撑出视口：内容自己滚，按钮还能点到 */
+            max-height:calc(100vh - 32px); max-height:calc(100dvh - 32px); overflow-y:auto;
             /* 阴影要够大够软：弹窗底下是半透明遮罩，阴影是让人一眼看出「浮在最上层」的东西 */
             box-shadow:0 24px 64px rgba(15,23,42,.30), 0 2px 8px rgba(15,23,42,.12); }
   .dialog h2 { margin:0 0 12px; font-size:16px; }
@@ -687,6 +692,118 @@
   .import-table tr.off td { opacity:.42; }
   .import-empty { text-align:center; color:var(--muted); padding:18px 0; }
   .import-more { margin:8px 0 0; font-size:12px; color:var(--muted); line-height:1.6; }
+
+  /* ---------- 手机端 ----------
+     手机不是「把桌面版等比缩小」：右侧三个悬浮入口竖着摞成一列，会压住流水金额、
+     翻页和设置弹窗；设置页的左右两栏又会把右侧内容挤成「一列一个字」。
+     这里做四件事：
+       1) 三个入口改成底部横向操作条，正文底部留出它的高度；
+       2) 设置弹窗改成「页签 3×2 + 单列内容」，内容区自己滚，关闭按钮始终可见；
+       3) 翻页改成「上一页 / 页码 / 下一页」一行 + 跳转一行；
+       4) 输入框统一 16px，iOS 聚焦时不会把整页放大。 */
+  @media (max-width: 640px) {
+    main { padding:14px 12px calc(80px + env(safe-area-inset-bottom)); }
+    .topbar h1 { font-size:18px; }
+    .total-card { border-radius:14px; }
+    .composer { margin:14px 0 4px; }
+
+    /* 底部操作条：三个入口横排，不再竖着叠在内容上 */
+    .fab {
+      left:auto; right:auto; bottom:0; width:33.3333%;
+      height:calc(56px + env(safe-area-inset-bottom));
+      padding:0 0 env(safe-area-inset-bottom); flex-direction:row; gap:7px;
+      border:0; border-top:1px solid var(--line); border-radius:0;
+      box-shadow:0 -6px 18px rgba(16,24,40,.08);
+    }
+    #importBtn { left:0; }
+    #noticeBtn { left:33.3333%; }
+    #settingsBtn { left:66.6667%; }
+    .fab span { font-size:12px; line-height:1; }
+    .fab svg { width:20px; height:20px; }
+    .fab-notice .dot { top:9px; right:12px; }
+    .fab:hover { border-color:var(--line); color:var(--ink-4); }
+
+    /* 设置弹窗：页签 3×2、内容单列 */
+    #settingsMask { padding:10px; }
+    #settingsMask .dialog {
+      max-height:calc(100vh - 20px); max-height:calc(100dvh - 20px);
+      padding:16px 14px 14px; display:flex; flex-direction:column; overflow:hidden;
+    }
+    .settings-body { flex-direction:column; gap:8px; min-height:0; flex:1 1 auto; overflow:hidden; }
+    /* 六个页签排成 3×2：手机上横着排会藏掉「使用说明 / 彩蛋」，也没法一眼看全 */
+    .side {
+      width:100%; flex:none; display:grid; grid-template-columns:repeat(3, 1fr); gap:2px;
+      padding-bottom:6px; border-bottom:1px solid var(--line-soft);
+    }
+    .nav { width:100%; justify-content:center; white-space:nowrap; padding:8px 4px; font-size:13px; }
+    .panes { flex:1 1 auto; min-height:0; padding-right:0; overflow-y:auto;
+             -webkit-overflow-scrolling:touch; }
+    #pane-guide { max-height:none; overflow:visible; }
+    #settingsMask .actions { flex:none; margin-top:12px; }
+    #settingsMask .actions button { flex:1; padding:10px; }
+
+    /* 设置里的行：说明占一行，控件需要时换到下一行靠右 */
+    .row-setting { flex-wrap:wrap; gap:6px 12px; }
+    .row-setting > div:first-child { flex:1 1 170px; min-width:0; }
+    .row-setting .bg-actions { flex:1 0 100%; justify-content:flex-end; margin-top:2px; }
+    .seg { margin:10px 0 12px; }
+    .seg button { font-size:13px; }
+
+    /* 翻页：跳转单独一行，按钮不折字 */
+    .pager { display:grid; grid-template-columns:auto 1fr auto; gap:8px 10px;
+             align-items:center; margin-top:16px; }
+    .pager span { text-align:center; white-space:nowrap; }
+    .pager button { width:100%; padding:7px 10px; }
+    .pager .jump { grid-column:1 / -1; justify-content:center; }
+
+    /* 趋势柱：6 根在 330px 里按 44 + 14 间距会溢出，改成等分 */
+    .trend { gap:8px; }
+    .trend .col { width:auto; flex:1 1 0; min-width:0; max-width:64px; }
+
+    /* iOS：输入框字号小于 16px，聚焦时会自动放大整个页面 */
+    .composer textarea, .topbar .search .field input, .dialog input,
+    .budget-input input, .pager .jump input, .import-tools input[type="search"] { font-size:16px; }
+
+    /* 通知面板贴着操作条上方 */
+    .notice-panel {
+      left:12px; right:12px; bottom:calc(64px + env(safe-area-inset-bottom));
+      width:auto; max-height:min(60vh, 420px);
+    }
+    .toasts { top:10px; right:10px; max-width:calc(100vw - 20px); }
+
+    /* 导入预览：五列表格在 390px 里会挤成「类/别」两行、金额被裁掉。
+       手机改成一条账一张小卡：勾选在左，时间/内容/类别竖排，金额靠右。
+       弹窗本身固定头尾，中间那段自己滚，矮屏也能点到「导入」。
+       （表头里的全选照旧由上面的「全选 / 反选 / 取消选择」承担） */
+    #importMask { padding:10px; }
+    #importMask .dialog {
+      max-height:calc(100vh - 20px); max-height:calc(100dvh - 20px);
+      padding:16px 14px 14px; display:flex; flex-direction:column; overflow:hidden;
+    }
+    #importMask .dialog > h2 { flex:none; }
+    #importIntro { flex:none; }
+    #importResult { flex:1 1 auto; min-height:0; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+    #importMask .actions { flex:none; margin-top:12px; }
+    .import-tools { position:sticky; top:0; z-index:2; background:var(--surface);
+                    padding:4px 0 6px; margin-top:-4px; }
+    .import-table-wrap { max-height:none; overflow:visible; }
+    .import-table, .import-table tbody { display:block; }
+    .import-table thead { display:none; }
+    .import-table tr {
+      display:grid; grid-template-columns:24px minmax(0,1fr) auto;
+      grid-template-areas:"ck time money" "ck text money" "ck cat money";
+      column-gap:8px; row-gap:1px; align-items:center;
+      padding:8px 8px 8px 2px; border-bottom:1px solid var(--line-soft);
+    }
+    .import-table td { display:block; border:0; padding:0; }
+    .import-table td.ck { grid-area:ck; }
+    .import-table td.t { grid-area:time; font-size:11px; white-space:normal; }
+    .import-table td:nth-child(3) { grid-area:text; line-height:1.4; color:var(--ink); }
+    .import-table td:nth-child(4) { grid-area:cat; font-size:11px; }
+    .import-table td.money { grid-area:money; align-self:center; font-size:14px; font-weight:600; }
+    .import-table td.import-empty { grid-column:1 / -1; padding:18px 0; }
+    .import-table tr:last-child { border-bottom:0; }
+  }
 </style>
 </head>
 <body>
@@ -1293,6 +1410,15 @@ function weatherDetail() {
 
 function showWeatherPush() {
   if (!weatherSetting || weatherNotified || !weatherCache || !weatherCache.ok) return;
+  // 弹窗开着时先别推：手机屏幕上那条 toast 会压在弹窗标题上。
+  // 过 2 秒再看一眼，关掉弹窗后照常推一次（用户动作产生的 toast 不受影响）。
+  if (["mask", "settingsMask", "importMask", "confirmMask"].some((id) => {
+        const el = $(id);
+        return el && !el.hidden;
+      })) {
+    weatherPushTimer = setTimeout(showWeatherPush, 2000);
+    return;
+  }
   const detail = weatherDetail();
   if (!detail) return;
   weatherNotified = true;
