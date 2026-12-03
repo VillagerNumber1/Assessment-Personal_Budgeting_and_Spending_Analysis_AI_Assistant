@@ -12,6 +12,8 @@ llm.py                    云端 LLM 兜底解析（规则拿不准时才调用�
 query.py                  自然语言查账：问题 -> DSL -> SQL -> 一句话
 storage.py                SQLite：建表、增改删、统计、操作历史、撤销
 asr.py                    语音识别：只剩 DeepSeek 云端（本地模型已拆）
+weather.py                天气互动：IP 定位 + 城市码 + 免费天气（失败静默）
+city_codes.json           天气城市码表（从 TrafficMonitor 插件 CityCode.h 提取，2504 条）
 music.py                  BGM 播放：查找（data > audio_effects/music.*）、导入、重置
 settings.py               运行时设置（data/settings.json）
 audio_effectsRecovery.py  音效查找（有就播，没有就静音）

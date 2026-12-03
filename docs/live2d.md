@@ -31,7 +31,7 @@ CDN 加载失败（`setEnabled` 抛异常）/ 正常说话（去 HTML 标签、�
 
 教程里那行「一行 `<script>` 搞定」现在抄不通：它默认的模型源 `fghrsh/live2d_api` 已被 jsDelivr
 以「超 50 MB」整包拒绝（403），老后端的静态文件也 404 了。本项目改成走 npm 包路径，
-踩坑记录、换模型清单、验收步骤都在 [`live2d/README.md`](live2d/README.md)。
+踩坑记录、换模型清单、验收步骤都在 [`../live2d/README.md`](../live2d/README.md)。
 
 `live2d/waifu.js` 是唯一实现；`templates/index.html` 里
 `<!-- live2d:begin -->` 到 `<!-- live2d:end -->` 之间那段是脚本生成的副本，**别手改**：
@@ -42,13 +42,21 @@ node live2d\build-snippet.js      # 改完 waifu.js 跑一次，同步到 snippe
 
 链路：`GET /api/settings` → `d.live2d` → `paintLive2d(on)` → `Live2DWaifu.setEnabled(on)`。
 
+## 天气互动
 
-## 构建与改动
+点模型时，业务方可以通过 `Live2DWaifu.setTapProvider(fn)` 接管那句台词：
+`fn` 返回非空字符串就说话，返回空串就退回 `tapLines` 随机台词。
 
-live2d/waifu.js 是唯一实现；	emplates/index.html 里 <!-- live2d:begin --> 到 <!-- live2d:end --> 之间是脚本生成的副本，别手改：
+本项目接的是天气：`weatherLine()` 从 `/api/weather` 拿数据，拼成
+「江门市今天多云，20~28℃，空气轻度」。拿不到（没网 / 城市认不出 / 接口挂）
+就返回空串，看板娘只随机说一句，**不会提天气**。
 
-`powershell
-node live2d\build-snippet.js
-`
+- 城市：`https://whois.pconline.com.cn/ip.jsp`（IP 定位到市）
+- 天气：`http://t.weather.itboy.net/api/weather/city/{code}`（免 key）
+- 独立开关：设置 → 通用设置 → 天气推送；关掉后不发定位请求
+- 推送：打开后每次进入页面 12 秒，右上角推一次今日天气
+- 台词：点模型约 1/3 概率把天气混进随机台词，其余仍是 `tapLines`
+- 缓存：成功 1 小时，失败 1 分钟重试，直到成功
 
-更多镜像/换模型/验收步骤见 [../live2d/README.md](../live2d/README.md)。
+天气只影响「推送」和「点模型说哪句」，记账 / 查账 / 统计完全不依赖它。
+

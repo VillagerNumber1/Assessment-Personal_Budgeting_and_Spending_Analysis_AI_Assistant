@@ -30,6 +30,7 @@ RUN pip install --no-cache-dir -i ${PIP_INDEX} -r requirements-web.txt
 # 复制运行需要的文件（.dockerignore 已经把模型、录音、虚拟环境挡掉了）
 # 用通配符而不是手写清单：以前手写时漏了 query.py，容器起来就 ModuleNotFoundError
 COPY *.py ./
+COPY city_codes.json ./
 COPY templates ./templates
 COPY audio_effects ./audio_effects
 

@@ -997,7 +997,13 @@
             </div>
           </div>
 
-          <p class="muted">账目存在本机 <b>data/app.db</b>；操作历史保留最近 <b>66 天</b>。</p>
+          <div class="row-setting">
+            <div>
+              <div class="set-title">天气推送</div>
+            </div>
+            <button type="button" class="switch on" id="weatherSwitch" aria-pressed="true"></button>
+          </div>
+
         </section>
 
         <section class="pane" id="pane-budget" hidden>
@@ -1246,6 +1252,107 @@ function waifuReact() {
     canvas.classList.add("waifu-happy");
     setTimeout(() => canvas.classList.remove("waifu-happy"), 900);
   } catch (err) {}
+}
+
+/* 天气：独立于看板娘的开关。开了就尝试获取（失败每分钟重试，成功后一小时再刷），
+   打开页面 12 秒后推送一次；拿不到就什么都不说。 */
+let weatherSetting = true;
+let weatherCache = null;
+let weatherLoading = false;
+let weatherStarted = false;
+let weatherNotified = false;
+let weatherStartAt = Date.now();
+let weatherPushTimer = null;
+let weatherRetryTimer = null;
+let weatherRefreshTimer = null;
+
+function weatherRange(w) {
+  if (w.low != null && w.high != null) return `${w.low}~${w.high}℃`;
+  if (w.temp != null) return `${Math.round(w.temp)}℃`;
+  return "";
+}
+
+function weatherLine() {
+  const w = weatherCache;
+  if (!weatherSetting || !w || !w.ok) return "";
+  const city = w.city || "";
+  const type = w.type || "";
+  if (!city && !type) return "";
+  const range = weatherRange(w);
+  const air = w.quality ? `，空气${w.quality}` : "";
+  return `${city}今天${type}${range ? "，" + range : ""}${air}`;
+}
+
+function weatherDetail() {
+  const w = weatherCache;
+  if (!w || !w.ok) return "";
+  return [w.city, w.type, weatherRange(w), w.quality ? `空气${w.quality}` : ""]
+    .filter(Boolean).join(" · ");
+}
+
+function showWeatherPush() {
+  if (!weatherSetting || weatherNotified || !weatherCache || !weatherCache.ok) return;
+  const detail = weatherDetail();
+  if (!detail) return;
+  weatherNotified = true;
+  toast("今日天气", true, detail);
+}
+
+function maybePushWeather() {
+  if (!weatherSetting || weatherNotified || !weatherCache || !weatherCache.ok) return;
+  const wait = 12000 - (Date.now() - weatherStartAt);
+  if (wait <= 0) { showWeatherPush(); return; }
+  clearTimeout(weatherPushTimer);
+  weatherPushTimer = setTimeout(showWeatherPush, wait);
+}
+
+function scheduleWeatherRetry() {
+  clearTimeout(weatherRetryTimer);
+  if (!weatherSetting) return;
+  weatherRetryTimer = setTimeout(loadWeather, 60 * 1000);
+}
+
+async function loadWeather() {
+  if (weatherLoading || !weatherSetting) return;
+  weatherLoading = true;
+  try {
+    const r = await fetch("/api/weather");
+    const d = await r.json();
+    if (!weatherSetting) return;
+    if (d && d.ok) {
+      weatherCache = d;
+      clearTimeout(weatherRetryTimer);
+      maybePushWeather();
+      clearTimeout(weatherRefreshTimer);
+      weatherRefreshTimer = setTimeout(loadWeather, 60 * 60 * 1000);  // 成功后 1 小时再刷
+    } else {
+      weatherCache = null;
+      scheduleWeatherRetry();
+    }
+  } catch (err) {
+    if (weatherSetting) {
+      weatherCache = null;
+      scheduleWeatherRetry();
+    }
+  } finally {
+    weatherLoading = false;
+  }
+}
+
+function startWeather() {
+  clearTimeout(weatherPushTimer);
+  clearTimeout(weatherRetryTimer);
+  clearTimeout(weatherRefreshTimer);
+  weatherNotified = false;
+  weatherStartAt = Date.now();
+  if (!weatherSetting) { weatherCache = null; return; }
+  loadWeather();
+}
+
+/* Live2D 随机台词里混天气：约三分之一概率说天气，其余退回原台词 */
+function weatherTapLine() {
+  if (!weatherSetting || !weatherCache || !weatherCache.ok) return "";
+  return Math.random() < 0.34 ? weatherLine() : "";
 }
 
 /* 右上角通知：从右边滑进来，停 4 秒再收回去；同时记进「通知」收纳处 */
@@ -1914,6 +2021,22 @@ async function create(text) {
   return enqueue(() => createNow(text), 0);
 }
 
+/* 入账正反馈：按类别/金额给一句，不硬夸、不鼓励乱花 */
+function spendCheer(p) {
+  if (!p) return "";
+  if (p.kind === "income") return "进账啦，恭喜~";
+  const category = String(p.category || "");
+  const amount = Number(p.amount_yuan);
+  if (!Number.isFinite(amount)) return "";
+  if (category === "餐饮" && amount < 8) return "哇，花的这么少（⊙ｏ⊙）";
+  if (category === "餐饮" && amount <= 30) return "这顿吃得挺值~";
+  if (category === "交通") return "绿色出行，赞！";
+  if (category === "教育") return "投资自己，不亏~";
+  if (category === "娱乐") return "劳逸结合，开心最重要~";
+  if (category === "购物" && amount >= 200) return "这波有点狠，记得看预算哦";
+  return "";
+}
+
 async function createNow(text) {
   let confirmLarge = false;
   for (;;) {
@@ -1947,11 +2070,12 @@ async function createNow(text) {
       const parts = d.items.map((it) =>
         `${esc(it.parsed.category || (it.parsed.kind === "income" ? "收入" : "未分类"))} `
         + `${it.parsed.kind === "income" ? "+" : "−"}¥${it.parsed.amount_yuan}`);
-      hint(`记了 ${d.items.length} 笔：` + parts.join("　·　"));
+      const cheer = spendCheer(d.items[0].parsed);
+      hint(`记了 ${d.items.length} 笔：` + parts.join("　·　") + (cheer ? `　·　${cheer}` : ""));
       viewMonth = thisMonth();          // 刚记的账在本月，卡片跳回本月才看得见
       await load();                    // 先刷新统计，spendWarn 才是含这一笔的
       await loadOps();                 // 历史记录里马上能看到这几笔
-      waifuSay(spendWarn || "记好啦");
+      waifuSay(spendWarn || cheer || "记好啦");
       return d.items[0].parsed;
     }
     const p = d.parsed;
@@ -1963,12 +2087,14 @@ async function createNow(text) {
       console.warn("[create] 响应里没有 parsed：", d);
       return null;
     }
+    const cheer = spendCheer(p);
     hint(`理解为：<b>${esc(p.category || (p.kind === "income" ? "收入" : "未分类"))}</b> · `
-      + `<b>${p.kind === "income" ? "+" : "−"}¥${p.amount_yuan}</b> · ${esc(p.occurred_at)}`);
+      + `<b>${p.kind === "income" ? "+" : "−"}¥${p.amount_yuan}</b> · ${esc(p.occurred_at)}`
+      + (cheer ? ` · ${cheer}` : ""));
     viewMonth = thisMonth();            // 刚记的账在本月，卡片跳回本月才看得见
     await load();                      // 先刷新统计，spendWarn 才是含这一笔的
     await loadOps();                   // 历史记录里马上能看到这一笔
-    waifuSay(spendWarn || "记好啦");
+    waifuSay(spendWarn || cheer || "记好啦");
     return p;
   }
 }
@@ -2644,6 +2770,8 @@ function paintSettings(hasKey) {
   // 「重置」只在**界面上配过** key 时才出现：.env 里带来的那份清不掉，
   // 按钮摆在那儿按了也没变化，反而让人以为坏了
   $("keyReset").hidden = !hasUiKeyCache;
+  $("weatherSwitch").classList.toggle("on", weatherSetting);
+  $("weatherSwitch").setAttribute("aria-pressed", String(weatherSetting));
   paintKeyBanner(hasKeyCache);
 }
 
@@ -2658,6 +2786,11 @@ async function loadSettings() {
   keyHintCache = d.key_hint || "";
   hasUiKeyCache = d.has_ui_key === true;
   budDefaultCache = Math.max(0, Math.round(Number(d.monthly_budget) || 0));
+  weatherSetting = d.weather !== false;
+  if (!weatherStarted) {                 // 只在首次加载时启动，开设置不重置 12 秒计时
+    weatherStarted = true;
+    startWeather();
+  }
   paintSettings(d.has_key);              // Key 状态先画，它不能因为下面的事失败
   paintBudInputs();
   applyTheme(d.theme || "auto");
@@ -2858,7 +2991,15 @@ function paintLive2d(on) {
 function applyLive2d() {
   // 真加载/隐藏在这里：关掉时一个 CDN 脚本都不会加载
   try {
-    if (window.Live2DWaifu) window.Live2DWaifu.setEnabled(live2dOn);
+    if (window.Live2DWaifu) {
+      window.Live2DWaifu.setEnabled(live2dOn);
+      if (live2dOn) {
+        // 点模型约 1/3 概率说天气；拿不到/没开天气推送就退回随机台词
+        if (window.Live2DWaifu.setTapProvider) {
+          window.Live2DWaifu.setTapProvider(weatherTapLine);
+        }
+      }
+    }
   } catch (err) {
     console.warn("[live2d] 开关没生效，页面其余部分不受影响", err);
   }
@@ -3447,6 +3588,27 @@ $("settingsClose").addEventListener("click", () => {
   $("settingsMask").hidden = true;
 });
 
+$("weatherSwitch").addEventListener("click", async () => {
+  const next = !$("weatherSwitch").classList.contains("on");
+  weatherSetting = next;
+  $("weatherSwitch").classList.toggle("on", next);
+  $("weatherSwitch").setAttribute("aria-pressed", String(next));
+  try {
+    const r = await fetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ weather: next }),
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    startWeather();                     // 开了就从头计时；关了会清掉所有定时器
+  } catch (err) {
+    weatherSetting = !next;
+    $("weatherSwitch").classList.toggle("on", weatherSetting);
+    $("weatherSwitch").setAttribute("aria-pressed", String(weatherSetting));
+    hint("天气开关没存上，再试一次", true);
+  }
+});
+
 /* 卡片右侧那三格：点任意一行都跳到「预算」栏（用事件委托，三行共用一个入口）。
    焦点落在该改的那一格：本月单独设过就改当月，否则改「每月默认」——不然新用户
    点进来填了当月，下个月又没了 */
@@ -3694,12 +3856,20 @@ load();
     bubbleMs: 4200,
     autoStart: false,
     // 点模型时随机说一句
-    tapLines: ["别戳啦，快去记一笔～", "记账小助手在此！", "记不清花了多少？问我呀。"]
+    tapLines: [
+      "从今往后，也需要好好管理好自己的花费啊~",
+      "喵ο(=•ω＜=)ρ⌒☆",
+      "哎呀，专心记账啊，乱点我钱包也不会变大嗷~",
+      "┗|｀O′|┛ 嗷~~",
+      "条件允许时，花在自己身上的钱不必过于拮据~",
+      "为了记账稳定，不建议记账时插入查账的信息=w="
+    ]
   };
 
   var state = { status: "idle", enabled: false, base: null, message: "未启动" };
   var offset = readOffset();
   var listeners = [];
+  var tapProvider = null;       // 业务方可以接管「点模型说哪句」，返回空串就退回随机
   var bubble = null;
   var hideTimer = 0;
   var drag = null;
@@ -3854,6 +4024,11 @@ load();
     el.classList.add("on");
     clearTimeout(hideTimer);
     hideTimer = setTimeout(function () { el.classList.remove("on"); }, ms || CFG.bubbleMs);
+  }
+
+  /* 点模型时优先问业务方要一句（比如天气）；返回空串就退回随机台词 */
+  function setTapProvider(fn) {
+    tapProvider = typeof fn === "function" ? fn : null;
   }
 
   // 气泡跟着小人走：贴在头顶，左右不出屏
@@ -4105,6 +4280,7 @@ load();
     setEnabled: setEnabled,
     isEnabled: function () { return state.enabled; },
     say: say,
+    setTapProvider: setTapProvider,
     hide: function () { setVisible(false); },
     show: function () { setVisible(true); },
     toggle: function () {
@@ -4148,6 +4324,9 @@ load();
       return;
     }
     if (!event.target || event.target.tagName !== "CANVAS" || event.target.id !== "live2dcanvas") return;
+    var custom = "";
+    try { custom = tapProvider ? tapProvider() : ""; } catch (err) { custom = ""; }
+    if (custom) { say(custom); return; }
     var lines = CFG.tapLines;
     say(lines[Math.floor(Math.random() * lines.length)]);
   }, true);

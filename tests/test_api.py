@@ -133,5 +133,17 @@ class MusicTest(unittest.TestCase):
             self.assertIn(key, d)
 
 
+class SettingsTest(unittest.TestCase):
+    def setUp(self):
+        helpers.fresh_db()
+
+    def test_weather_setting_roundtrip(self):
+        self.assertTrue(app.read_settings()["weather"])       # 默认开
+        app.write_settings(app.SettingsBody(weather=False))
+        self.assertFalse(app.read_settings()["weather"])
+        app.write_settings(app.SettingsBody(weather=True))
+        self.assertTrue(app.read_settings()["weather"])
+
+
 if __name__ == "__main__":
     unittest.main()

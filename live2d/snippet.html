@@ -83,12 +83,20 @@
     bubbleMs: 4200,
     autoStart: false,
     // 点模型时随机说一句
-    tapLines: ["别戳啦，快去记一笔～", "记账小助手在此！", "记不清花了多少？问我呀。"]
+    tapLines: [
+      "从今往后，也需要好好管理好自己的花费啊~",
+      "喵ο(=•ω＜=)ρ⌒☆",
+      "哎呀，专心记账啊，乱点我钱包也不会变大嗷~",
+      "┗|｀O′|┛ 嗷~~",
+      "条件允许时，花在自己身上的钱不必过于拮据~",
+      "为了记账稳定，不建议记账时插入查账的信息=w="
+    ]
   };
 
   var state = { status: "idle", enabled: false, base: null, message: "未启动" };
   var offset = readOffset();
   var listeners = [];
+  var tapProvider = null;       // 业务方可以接管「点模型说哪句」，返回空串就退回随机
   var bubble = null;
   var hideTimer = 0;
   var drag = null;
@@ -243,6 +251,11 @@
     el.classList.add("on");
     clearTimeout(hideTimer);
     hideTimer = setTimeout(function () { el.classList.remove("on"); }, ms || CFG.bubbleMs);
+  }
+
+  /* 点模型时优先问业务方要一句（比如天气）；返回空串就退回随机台词 */
+  function setTapProvider(fn) {
+    tapProvider = typeof fn === "function" ? fn : null;
   }
 
   // 气泡跟着小人走：贴在头顶，左右不出屏
@@ -494,6 +507,7 @@
     setEnabled: setEnabled,
     isEnabled: function () { return state.enabled; },
     say: say,
+    setTapProvider: setTapProvider,
     hide: function () { setVisible(false); },
     show: function () { setVisible(true); },
     toggle: function () {
@@ -537,6 +551,9 @@
       return;
     }
     if (!event.target || event.target.tagName !== "CANVAS" || event.target.id !== "live2dcanvas") return;
+    var custom = "";
+    try { custom = tapProvider ? tapProvider() : ""; } catch (err) { custom = ""; }
+    if (custom) { say(custom); return; }
     var lines = CFG.tapLines;
     say(lines[Math.floor(Math.random() * lines.length)]);
   }, true);

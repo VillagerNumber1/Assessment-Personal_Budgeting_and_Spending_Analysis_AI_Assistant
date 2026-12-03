@@ -31,6 +31,7 @@ import query
 import receipt
 import settings as runtime
 import storage
+import weather
 from config import DATA_DIR, DEEPSEEK_API_KEY
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -117,6 +118,7 @@ class QueryRequest(BaseModel):
 class SettingsBody(BaseModel):
     api_key: str | None = None          # 传空字符串 = 清空；不传 = 不改
     live2d: bool | None = None
+    weather: bool | None = None         # 天气推送开关
     theme: str | None = None
     monthly_budget: float | None = None  # 每月默认预算（元）。传 0 = 不用预算
 
@@ -254,6 +256,7 @@ def _settings_payload() -> dict:
     # 否则「重置」按下去什么也没变（还回落到 .env 那份），会让人以为没生效
     data["has_ui_key"] = bool(runtime.api_key())
     data["has_background"] = _background_file() is not None
+    data["weather"] = runtime.weather()
     # 默认预算的真相在 budget_defaults 表里（分段存），settings.json 里那个字段只是历史残留，
     # 这里用「当前月生效的那个数」盖掉它，前端拿到的永远是现在真正在用的值
     current = storage.get_default_budget(date.today().strftime("%Y-%m"))
@@ -277,6 +280,7 @@ def write_settings(body: SettingsBody) -> dict:
 
     updates: dict = {
         "live2d": body.live2d,
+        "weather": body.weather,
         "theme": body.theme,
     }
     if body.monthly_budget is not None:
@@ -825,6 +829,12 @@ async def upload_music(file: UploadFile = File(...)) -> dict:
 def reset_music() -> dict:
     """重置：删掉导入的那首，回到 audio_effects 里的默认。"""
     return {"ok": True, **music.reset()}
+
+
+@app.get("/api/weather")
+def get_weather() -> dict:
+    """看板娘天气：IP 定位城市 + 免费天气接口；失败返回 {ok: false}，前端退回随机台词。"""
+    return weather.current()
 
 
 # ---------- 语音识别 ----------

@@ -312,3 +312,13 @@ occurred_at >= '2026-11-24 22:00' and occurred_at < '2026-11-24 24:00'
 除不尽（15.6 元 / 7 人）不四舍五入悄悄入库，而是弹编辑框把「每人约 2.23」填好，
 让用户自己确认——跟「不替用户编数字」是同一条原则。
 
+
+## 天气推送
+
+- 城市：请求 https://whois.pconline.com.cn/ip.jsp（GBK），返回「广东省江门市」这种，按省 / 市 / 县拆开
+- 城市码：city_codes.json 是从 TrafficMonitor 天气插件源码 CityCode.h 提取的 2504 条「名字 → 101xxxxxx」
+- 天气：http://t.weather.itboy.net/api/weather/city/{code}，取 cityInfo + data.wendu + data.forecast[0]
+- 缓存：成功 1 小时，失败 1 分钟；任何异常都返回 {ok:false}
+- 前端：设置里的 `weather` 开关（默认开）独立于看板娘；打开后每次进页面
+  12 秒推一次 toast（拿不到不推）；看板娘点一下约 1/3 概率把天气混进随机台词
+- 关掉开关会清掉所有定时器并停止请求，不会再发 IP 定位

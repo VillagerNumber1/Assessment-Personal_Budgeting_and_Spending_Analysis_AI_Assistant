@@ -14,6 +14,7 @@ from config import DATA_DIR
 PATH = DATA_DIR / "settings.json"
 DEFAULTS = {
     "live2d": True,          # 看板娘默认开（具体渲染见 HANDOFF_LIVE2D.md）
+    "weather": True,         # 天气推送默认开；关掉就不会请求定位/天气
     "theme": "auto",         # light / dark / auto
     "background": "",        # 卡片背景图文件名；空 = 用默认渐变
 }
@@ -41,6 +42,11 @@ def save(updates: dict) -> dict:
     PATH.parent.mkdir(parents=True, exist_ok=True)
     PATH.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return data
+
+
+def weather() -> bool:
+    """天气推送开关，默认开。"""
+    return bool(load().get("weather", True))
 
 
 def api_key() -> str:
