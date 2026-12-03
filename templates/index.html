@@ -479,6 +479,7 @@
               background:var(--fill); color:var(--ink-3); font-size:13px; cursor:pointer;
               font-family:inherit; white-space:nowrap; }
   .mini-btn:hover { border-color:var(--accent); color:var(--accent-ink); }
+  .mini-btn[disabled] { opacity:.5; cursor:not-allowed; }
   
   
   
@@ -566,7 +567,8 @@
      成功/失败靠左边那条 3px 的竖线区分，暗色下发反色。 */
   .toasts { position:fixed; top:16px; right:16px; z-index:200;
             display:flex; flex-direction:column; align-items:flex-end; gap:8px;
-            max-width:min(340px, calc(100vw - 32px)); pointer-events:none; }
+            max-width:min(340px, calc(100vw - 32px)); pointer-events:none;
+            max-height:calc(100vh - 32px); overflow:hidden; }
   .toast { pointer-events:auto; max-width:100%; box-sizing:border-box;
            padding:11px 16px 11px 13px; border-radius:12px;
            background:var(--toast-bg); color:var(--toast-ink);
@@ -1427,8 +1429,14 @@ function toast(msg, ok = true, desc = "") {
   // 先挂进 DOM 再翻 class，否则没有过渡、会直接闪出来
   requestAnimationFrame(() => el.classList.add("show"));
 
-  // 屏幕上堆太多，就把最早那条收掉
-  while (box.children.length > TOAST_MAX) hideToast(box.firstElementChild);
+  // 屏幕上堆太多，就把最早那条直接移出 DOM。
+  // 注意不能只 hideToast()：它要等 320ms 过渡结束才 remove，
+  // 这期间 children.length 不会变小，while 会原地死循环（连点会卡死页面）。
+  while (box.children.length > TOAST_MAX) {
+    const old = box.firstElementChild;
+    if (!old) break;
+    old.remove();
+  }
 
   // 6 秒：4 秒对「记了 3 笔：餐饮… · 交通… · 购物…」这种长文案不够读
   const timer = setTimeout(() => hideToast(el), 6000);
@@ -2889,6 +2897,7 @@ async function toggleMusic() {
    这里要记住"已经贴上去的那张"：每次开设置都会重跑 loadSettings，
    如果每次都换一个 ?v= 时间戳，浏览器就会重新下载一次 → 背景闪一下。 */
 let cardBgUrl = "";
+let bgBusy = false;
 
 function applyCardBg(has, force = false) {
   const card = document.querySelector(".total-card");
@@ -2932,11 +2941,24 @@ async function uploadCardBg(file) {
 }
 
 async function clearCardBg() {
+  if (bgBusy) return;                    // 3 秒冷却内点了没反应
+  bgBusy = true;
+  $("bgClear").disabled = true;
+  // 固定冷却 3 秒，不等请求：请求很快回来也能挡住「恢复完立刻再点」
+  setTimeout(() => {
+    bgBusy = false;
+    $("bgClear").disabled = false;
+  }, 3000);
   try {
     const r = await fetch("/api/background", { method: "DELETE" });
+    const d = await r.json();
     if (!r.ok) { toast("没清掉，再试一次", false); return; }
-    applyCardBg(false);
-    toast("卡片背景已恢复默认");
+    if (d.removed) {
+      applyCardBg(d.has_background === true, true);
+      toast(d.has_background ? "已恢复默认背景" : "已恢复纯色卡片");
+    } else {
+      toast("已经是默认背景了");
+    }
   } catch (err) {
     toast("没清掉：" + err.message, false);
   }
