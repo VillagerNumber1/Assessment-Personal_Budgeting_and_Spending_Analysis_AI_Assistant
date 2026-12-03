@@ -236,13 +236,31 @@ def sound_manifest() -> dict:
     return audio_fx.manifest()
 
 
-def _background_file() -> Path | None:
-    """当前卡片背景文件；没设过、或者文件被删了，都返回 None。"""
+def _uploaded_background() -> Path | None:
+    """用户在设置里上传的那张（data/backgrounds/bg.*）。"""
     name = str(runtime.load().get("background") or "")
     if not name:
         return None
     path = BACKGROUND_DIR / name
-    return path if path.is_file() else None
+    return path if path.is_file() and path.stat().st_size > 0 else None
+
+
+def _default_background() -> Path | None:
+    """内置默认背景：audio_effects/default.* 优先，其次 data/bg.*。"""
+    for suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+        path = audio_fx.SOUNDS_DIR / f"default{suffix}"
+        if path.is_file() and path.stat().st_size > 0:
+            return path
+    for suffix in (".png", ".jpg", ".jpeg", ".webp", ".gif"):
+        path = DATA_DIR / f"bg{suffix}"
+        if path.is_file() and path.stat().st_size > 0:
+            return path
+    return None
+
+
+def _background_file() -> Path | None:
+    """卡片背景：用户上传 > audio_effects/default.* > data/bg.*；都没有就纯渐变。"""
+    return _uploaded_background() or _default_background()
 
 
 def _settings_payload() -> dict:
@@ -331,11 +349,17 @@ async def upload_background(file: UploadFile = File(...)) -> dict:
 
 @app.delete("/api/background")
 def clear_background() -> dict:
-    """恢复默认渐变，顺手把文件删掉。"""
+    """删掉上传的图，回落到内置默认（audio_effects/default.png 或 data/bg.png）。"""
+    removed = False
     for old in BACKGROUND_DIR.glob("bg.*"):
-        old.unlink(missing_ok=True)
+        if old.exists():
+            removed = True
+            old.unlink(missing_ok=True)
+    if runtime.load().get("background"):
+        removed = True
     runtime.save({"background": ""})
-    return {"ok": True}
+    return {"ok": True, "has_background": _background_file() is not None,
+            "removed": removed}
 
 
 @app.get("/api/stats")

@@ -19,7 +19,7 @@ settings.py               运行时设置（data/settings.json）
 audio_effectsRecovery.py  音效查找（有就播，没有就静音）
 config.py                 常量 + .env 读取
 templates/index.html      网页界面（单文件 HTML+CSS+JS）
-audio_effects/            音效（start/stop/success/fail/confirm）+ 默认 BGM flac
+audio_effects/            音效（start/stop/success/fail/confirm）+ 默认 BGM + 默认卡片背景 default.png
 live2d/                   看板娘实现（waifu.js）和本地预览页
 start.bat                 双击启动（自动开浏览器）
 Dockerfile                镜像构建（只装网页版依赖）
