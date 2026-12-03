@@ -76,6 +76,7 @@ docker compose down
 ```
 
 数据库和录音通过 `volumes` 挂在 `./data`，**删容器不会丢账**。
+端口只发布到 `127.0.0.1`：应用没有登录，绑 `0.0.0.0` 时同网段的人能直接读写账本。
 镜像只装 `requirements-web.txt` 的精简依赖，不含本地模型 / 桌面端重依赖。
 
 > 国内构建提示：拉基础镜像超时可设 `BASE_IMAGE=镜像加速地址`；
@@ -173,6 +174,8 @@ CSV / Excel 导入、小票 OCR 校验层、接口层金额与日期校验、天
 - 查账是规则版：覆盖常见问法，没覆盖的问一次模型，再不行就说没看懂。
 - 账目时间精度不统一：老账只到天，新账可能到分；钟点查询会提示「还有 N 笔没记时间」。
 - 单机、单人、无并发；SQLite 文件锁足够，不适合多用户。
+- 记账框里写与记账无关的句子，会被当成「待补金额的草稿」追问金额，而不是直接拒绝
+  （不写库、不执行）。越界与注入的实测记录见 [docs/boundary.md](docs/boundary.md)。
 - 天气推送依赖第三方免费接口（pconline 定位、itboy 天气），拿不到就不推 / 不说；
   会向 pconline 发一次 IP 请求，可在「设置 → 通用设置 → 天气推送」关掉。
 - 前端是单文件 `templates/index.html`；真拆要动 Live2D 生成脚本，取舍写在
@@ -193,6 +196,7 @@ CSV / Excel 导入、小票 OCR 校验层、接口层金额与日期校验、天
 - 接口清单：[docs/api.md](docs/api.md)
 - 逐文件说明：[docs/structure.md](docs/structure.md)
 - 看板娘：[docs/live2d.md](docs/live2d.md)
+- 越界 / 注入实测：[docs/boundary.md](docs/boundary.md)
 
 ## 附：Legacy_OutOfDate 里是什么
 
