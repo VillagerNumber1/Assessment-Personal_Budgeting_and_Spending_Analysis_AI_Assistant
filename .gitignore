@@ -11,6 +11,9 @@ models/
 # 录音、数据库、上传的小票：都是个人隐私数据
 data/
 
+# 默认 BGM 走网易云在线；本地 music.* 只用于自测，不进仓库
+audio_effects/music.*
+
 # 临时实验代码
 temp_trying/
 

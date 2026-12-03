@@ -349,7 +349,7 @@ async def upload_background(file: UploadFile = File(...)) -> dict:
 
 @app.delete("/api/background")
 def clear_background() -> dict:
-    """删掉上传的图，回落到内置默认（audio_effects/default.png 或 data/bg.png）。"""
+    """删掉上传的图，回落到内置默认（audio_effects/default.* 或 data/bg.*）。"""
     removed = False
     for old in BACKGROUND_DIR.glob("bg.*"):
         if old.exists():
@@ -853,15 +853,16 @@ MAX_MUSIC_BYTES = 40 * 1024 * 1024
 
 @app.get("/api/music")
 def get_music() -> dict:
-    """当前 BGM：自定义优先，其次 audio_effects 里的默认。"""
+    """当前 BGM：自定义优先，其次本地默认，最后网易云在线默认。"""
     return {"ok": True, **music.current()}
 
 
 @app.get("/api/music/file")
 def get_music_file() -> FileResponse:
+    """只服务自定义 / 本地默认文件；在线默认不走这里。"""
     path = music.file_path()
     if path is None:
-        raise HTTPException(status_code=404, detail="还没有 BGM 文件")
+        raise HTTPException(status_code=404, detail="没有本地 BGM 文件（默认曲在网易云在线）")
     return FileResponse(path, media_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream")
 
 
@@ -879,7 +880,7 @@ async def upload_music(file: UploadFile = File(...)) -> dict:
 
 @app.delete("/api/music")
 def reset_music() -> dict:
-    """重置：删掉导入的那首，回到 audio_effects 里的默认。"""
+    """重置：删掉导入的那首，回到网易云在线默认（本地有 music.* 时优先本地）。"""
     return {"ok": True, **music.reset()}
 
 

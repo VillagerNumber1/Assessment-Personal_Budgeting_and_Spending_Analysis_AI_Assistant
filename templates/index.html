@@ -480,6 +480,8 @@
               background:var(--fill); color:var(--ink-3); font-size:13px; cursor:pointer;
               font-family:inherit; white-space:nowrap; }
   .mini-btn:hover { border-color:var(--accent); color:var(--accent-ink); }
+  .mini-btn:disabled { opacity:.5; cursor:default; }
+  .mini-btn:disabled:hover { border-color:var(--line); color:var(--ink-3); }
   
   
   
@@ -2932,7 +2934,7 @@ function paintKeyBanner(hasKey) {
 }
 
 /* ---------- 彩蛋 BGM ---------- */
-let musicInfo = null, musicAudio = null, musicPlaying = false;
+let musicInfo = null, musicAudio = null, musicPlaying = false, musicUnlockTimer = null;
 
 function musicSizeText(n) {
   const v = Number(n) || 0;
@@ -2949,10 +2951,11 @@ function paintMusic(d) {
   const lyrics = has ? (d.lyrics || "") : "";
   $("musicDescWrap").classList.toggle("has-lyrics", !!lyrics);
   $("lyricsTip").textContent = lyrics;
-  $("musicSize").textContent = has ? musicSizeText(d.size) : "";
+  $("musicSize").textContent = has ? (d.remote ? "网易云" : musicSizeText(d.size)) : "";
   $("musicFileHint").textContent = has
-    ? (d.custom ? `自定义 · ${d.filename}` : `默认 · ${d.filename}`) : "";
-  $("musicPlay").disabled = !has;
+    ? (d.custom ? `自定义 · ${d.filename}`
+      : (d.remote ? "默认 · 网易云在线" : `默认 · ${d.filename}`)) : "";
+  $("musicPlay").disabled = !has || !!musicUnlockTimer;
   $("musicReset").disabled = !has || !d.custom;
   if (!has) stopMusic();
 }
@@ -2969,41 +2972,70 @@ async function loadMusic() {
 }
 
 function stopMusic(reset = true) {
+  if (musicUnlockTimer) { clearTimeout(musicUnlockTimer); musicUnlockTimer = null; }
   if (musicAudio) {
     musicAudio.pause();
     if (reset) { musicAudio.currentTime = 0; musicAudio = null; }
   }
   musicPlaying = false;
+  $("musicPlay").disabled = !musicInfo || !musicInfo.has ? true : false;
   $("musicPlay").textContent = "播放";
 }
 
 async function toggleMusic() {
+  const btn = $("musicPlay");
   if (musicPlaying) {                  // 暂停：保留进度，再点接着放
     if (musicAudio) musicAudio.pause();
     musicPlaying = false;
-    $("musicPlay").textContent = "播放";
+    btn.textContent = "播放";
     return;
   }
   if (!musicInfo || !musicInfo.has) return;
 
   if (!musicAudio) {
-    musicAudio = new Audio("/api/music/file?v=" + Date.now());
+    // 默认曲目走网易云外链：只有点播放才创建 audio，页面加载时不拉 7 MB 音频。
+    // 本地默认 / 自定义仍然走 /api/music/file。
+    const src = (musicInfo.remote && musicInfo.url)
+      ? musicInfo.url
+      : "/api/music/file?v=" + Date.now();
+    musicAudio = new Audio(src);
+    musicAudio.preload = "none";
     musicAudio.volume = 0.6;
     // 播完就停：不循环，按钮回到「播放」，下次再点从头放
     musicAudio.addEventListener("ended", () => {
       musicPlaying = false;
-      $("musicPlay").textContent = "播放";
+      btn.textContent = "播放";
       if (musicAudio) musicAudio.currentTime = 0;
     });
   }
+
+  // 在线曲目给浏览器 6 秒拉流时间；这期间按钮禁用，避免连点重复加载。
+  if (musicInfo.remote) {
+    btn.disabled = true;
+    btn.textContent = "加载中…";
+    musicUnlockTimer = setTimeout(() => {
+      musicUnlockTimer = null;
+      btn.disabled = false;
+      btn.textContent = (musicAudio && !musicAudio.paused) ? "暂停" : "播放";
+    }, 6000);
+  }
+
   try {
     await musicAudio.play();
   } catch (e) {
-    hint("浏览器没让播，再点一下试试", true);
+    if (musicUnlockTimer) { clearTimeout(musicUnlockTimer); musicUnlockTimer = null; }
+    if (musicInfo.remote) {
+      musicAudio = null;               // 下次重新拉，别卡在失败的那条链接上
+      btn.disabled = false;
+      btn.textContent = "播放";
+      toast("网易云没给音频", false, "可能要会员或网络不通，可以导入本地 BGM");
+    } else {
+      toast("浏览器没让播", false, "再点一下试试");
+    }
     return;
   }
   musicPlaying = true;
-  $("musicPlay").textContent = "暂停";
+  btn.textContent = "暂停";
   // 复用现有的右上角通知：会同时进「通知」列表，内容都看得到
   toast("♪ " + musicInfo.title, true, musicInfo.description);
   waifuSay("♪ " + musicInfo.title);

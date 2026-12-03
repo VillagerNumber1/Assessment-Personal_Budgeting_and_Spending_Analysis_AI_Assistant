@@ -9,6 +9,9 @@ models/
 # 本地数据：数据库、录音、上传的音频
 data/
 
+# 默认 BGM 走网易云在线；本地自测的 music.* 不进镜像
+audio_effects/music.*
+
 # 临时目录和已冻结的桌面版
 temp_trying/
 Legacy_OutOfDate/

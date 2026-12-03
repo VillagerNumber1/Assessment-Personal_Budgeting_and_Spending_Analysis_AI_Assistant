@@ -131,7 +131,8 @@ class SummaryTest(unittest.TestCase):
 class MusicTest(unittest.TestCase):
     def test_music_status_shape(self):
         d = app.get_music()
-        for key in ("has", "custom", "filename", "title", "description", "size"):
+        for key in ("has", "custom", "remote", "url", "filename", "title",
+                    "description", "size"):
             self.assertIn(key, d)
 
 

@@ -37,7 +37,7 @@ FastAPI（app.py，只做路由和校验）
 ├─ receipt.py   小票 / 截图 → 金额 / 商户 / 时间（视觉模型，只读不写库）
 ├─ importer.py  CSV / Excel → 账目草稿（认编码、找表头、去重）
 ├─ asr.py       语音识别（DeepSeek 云端；本地模型已拆）
-├─ music.py     BGM 播放（查找 / 导入 / 重置）
+├─ music.py     BGM 播放（网易云在线默认 / 导入 / 重置）
 └─ storage.py   SQLite：建表、增删改查、统计、操作留痕
 ```
 

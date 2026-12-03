@@ -29,8 +29,12 @@ class MusicTest(unittest.TestCase):
         shutil.rmtree(BASE, ignore_errors=True)
 
     def test_nothing_available(self):
+        # 没有本地文件时不再算「没有 BGM」，而是回落到网易云在线默认。
         d = music.current()
-        self.assertFalse(d["has"])
+        self.assertTrue(d["has"])
+        self.assertTrue(d["remote"])
+        self.assertFalse(d["custom"])
+        self.assertEqual(d["url"], music.DEFAULT_REMOTE_URL)
         self.assertIsNone(music.file_path())
 
     def test_default_music_name(self):
@@ -38,6 +42,7 @@ class MusicTest(unittest.TestCase):
         d = music.current()
         self.assertTrue(d["has"])
         self.assertFalse(d["custom"])
+        self.assertFalse(d["remote"])
         self.assertEqual(d["title"], "陈致逸 - 旅人")
         self.assertIn("分享给全体评委", d["description"])
         self.assertIn("眺望", d["lyrics"])
@@ -45,7 +50,8 @@ class MusicTest(unittest.TestCase):
     def test_default_ignores_other_audio_files(self):
         (self.sounds / "start.ogg").write_bytes(b"x")
         (self.sounds / "sleep.flac").write_bytes(b"flac")
-        self.assertFalse(music.current()["has"])
+        self.assertTrue(music.current()["has"])
+        self.assertTrue(music.current()["remote"])
         self.assertIsNone(music.file_path())
 
     def test_custom_wins_and_uses_meta(self):
@@ -55,6 +61,7 @@ class MusicTest(unittest.TestCase):
                                          ensure_ascii=False), encoding="utf-8")
         d = music.current()
         self.assertTrue(d["custom"])
+        self.assertFalse(d["remote"])
         self.assertEqual(d["title"], "我的歌")
         self.assertEqual(d["description"], "自定义BGM~")
         self.assertTrue(str(music.file_path()).endswith("bgm.mp3"))
@@ -76,6 +83,7 @@ class MusicTest(unittest.TestCase):
         self.assertTrue(music.current()["custom"])
         d = music.reset()
         self.assertFalse(d["custom"])
+        self.assertFalse(d["remote"])
         self.assertEqual(d["title"], "陈致逸 - 旅人")
         self.assertFalse((self.data / "bgm.mp3").exists())
         self.assertFalse(music.META.exists())

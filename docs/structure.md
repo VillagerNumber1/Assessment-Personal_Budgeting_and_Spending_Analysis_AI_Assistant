@@ -14,12 +14,12 @@ storage.py                SQLite：建表、增改删、统计、操作历史、
 asr.py                    语音识别：只剩 DeepSeek 云端（本地模型已拆）
 weather.py                天气互动：IP 定位 + 城市码 + 免费天气（失败静默）
 city_codes.json           天气城市码表（从 TrafficMonitor 插件 CityCode.h 提取，2504 条）
-music.py                  BGM 播放：查找（data > audio_effects/music.*）、导入、重置
+music.py                  BGM 播放：查找（data > audio_effects/music.* > 网易云在线）、导入、重置
 settings.py               运行时设置（data/settings.json）
 audio_effectsRecovery.py  音效查找（有就播，没有就静音）
 config.py                 常量 + .env 读取
 templates/index.html      网页界面（单文件 HTML+CSS+JS）
-audio_effects/            音效（start/stop/success/fail/confirm）+ 默认 BGM + 默认卡片背景 default.png
+audio_effects/            音效（start/stop/success/fail/confirm）+ 默认卡片背景 default.jpg
 live2d/                   看板娘实现（waifu.js）和本地预览页
 start.bat                 双击启动（自动开浏览器）
 Dockerfile                镜像构建（只装网页版依赖）

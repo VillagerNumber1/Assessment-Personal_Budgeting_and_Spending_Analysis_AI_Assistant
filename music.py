@@ -1,10 +1,14 @@
-"""彩蛋 BGM：先找 data/ 下的自定义，再找 audio_effects/ 里的默认。
+"""彩蛋 BGM：先找 data/ 下的自定义，再找 audio_effects/ 里的本地默认，
+最后回落到网易云在线默认曲目（不把音频文件放进仓库）。
 
 检测顺序（用户定的）：
     1. `data/bgm.<ext>`（设置里导入的，带 `data/bgm.json` 记标题/描述）
-    2. `audio_effects/music.<ext>`（**只认 music**，新加音效不会被当成 BGM）
+    2. `audio_effects/music.<ext>`（**只认 music**，新加音效不会被当成 BGM；
+       这个文件只用于本地自测，不进仓库）
+    3. 网易云在线默认曲：点播放时才拉取，仓库里不存音频
 
-没文件不报错：`current()["has"] = False`，前端把「播放」置灰。
+没文件也不报错：`current()["has"]` 仍然为 True，`remote` 为 True，
+前端拿到 `url` 后点播放再加载。
 """
 import json
 from pathlib import Path
@@ -15,6 +19,13 @@ SOUNDS_DIR = BASE_DIR / "audio_effects"
 META = DATA_DIR / "bgm.json"
 CUSTOM_STEM = "bgm"
 EXTS = (".mp3", ".flac", ".ogg", ".wav", ".m4a")
+
+# 默认试听：网易云《陈致逸 - 旅人》。社区外链会 302 到实际音频，
+# 由浏览器直接播放，不经过本服务，也不占仓库体积。
+DEFAULT_REMOTE_ID = 542718890
+DEFAULT_REMOTE_URL = (
+    f"https://music.163.com/song/media/outer/url?id={DEFAULT_REMOTE_ID}.mp3"
+)
 
 DEFAULT_TITLE = "陈致逸 - 旅人"
 DEFAULT_DESC = "分享给全体评委、所有师生和朋友们。"
@@ -71,7 +82,8 @@ def current() -> dict:
     if custom is not None:
         meta = _meta()
         return {
-            "has": True, "custom": True, "filename": custom.name,
+            "has": True, "custom": True, "remote": False, "url": "",
+            "filename": custom.name,
             "title": str(meta.get("title") or custom.stem),
             "description": str(meta.get("description") or CUSTOM_DESC),
             "lyrics": "",
@@ -81,15 +93,19 @@ def current() -> dict:
     default = default_file()
     if default is not None:
         return {
-            "has": True, "custom": False, "filename": default.name,
+            "has": True, "custom": False, "remote": False, "url": "",
+            "filename": default.name,
             "title": DEFAULT_TITLE, "description": DEFAULT_DESC,
             "lyrics": DEFAULT_LYRICS,
             "size": default.stat().st_size,
         }
 
+    # 仓库里不再放音频：没有本地文件时直接给在线地址，前端点播放才拉取。
     return {
-        "has": False, "custom": False, "filename": "",
-        "title": "", "description": "", "lyrics": "", "size": 0,
+        "has": True, "custom": False, "remote": True, "url": DEFAULT_REMOTE_URL,
+        "filename": "",
+        "title": DEFAULT_TITLE, "description": DEFAULT_DESC,
+        "lyrics": DEFAULT_LYRICS, "size": 0,
     }
 
 

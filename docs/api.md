@@ -31,10 +31,10 @@
 | DELETE | `/api/background` | 恢复默认渐变，顺手把图删掉 |
 | GET | `/api/sounds` | 哪些音效可用 |
 | GET | `/api/weather` | 看板娘天气：IP 定位 + 免费天气接口；失败返回 `{ok:false}`，前端退回随机台词 |
-| GET | `/api/music` | BGM 信息：标题 / 描述 / 歌词 / 来源（自定义 / 默认） |
-| GET | `/api/music/file` | 返回当前 BGM 文件（支持 Range，浏览器能拖进度条） |
+| GET | `/api/music` | BGM 信息：标题 / 描述 / 歌词 / 来源（自定义 / 本地默认 / 网易云在线） |
+| GET | `/api/music/file` | 返回自定义或本地默认 BGM 文件（支持 Range；在线默认不经过这个接口） |
 | POST | `/api/music` | 导入自定义 BGM（multipart，40 MB 以内；标题取文件名） |
-| DELETE | `/api/music` | 重置：删掉导入的，回到 `audio_effects/` 里的默认 |
+| DELETE | `/api/music` | 重置：删掉导入的，回到网易云在线默认（本地有 `music.*` 时优先本地） |
 
 ## 几个约定
 
