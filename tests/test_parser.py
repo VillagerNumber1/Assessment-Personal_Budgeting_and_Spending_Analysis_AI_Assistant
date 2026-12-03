@@ -31,6 +31,12 @@ class ParserTest(unittest.TestCase):
                 self.assertEqual(got["amount_cents"], amount)
                 self.assertEqual(got["occurred_at"], when)
 
+    def test_score_is_not_amount(self):
+        """「键盘跑分600」「评分9.5」里的数字是成绩，不是钱。"""
+        self.assertIsNone(parser.parse("键盘跑分600", today=TODAY)["amount_cents"])
+        self.assertIsNone(parser.parse("评分9.5", today=TODAY)["amount_cents"])
+        self.assertEqual(parser.parse("跑分600，花了20", today=TODAY)["amount_cents"], 2000)
+
     def test_bad_clock_is_ignored(self):
         """25 点、10 点 70 分不存在的时刻：当没写时间，金额照旧。"""
         for text in ("25点打车32", "10点70分打车32"):

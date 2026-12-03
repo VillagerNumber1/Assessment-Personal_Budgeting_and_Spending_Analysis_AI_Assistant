@@ -38,6 +38,15 @@ INCOME_WORDS = ["工资", "红包", "收入", "进账", "退款", "报销", "奖
 # 「3个人吃饭一共120」里的 3 不是金额：数字后面跟这些量词就跳过
 COUNTERS = "个人位次张杯份碗瓶"
 
+# 「键盘跑分600」「评分9.5」：数字是成绩，不是钱。
+# 只看数字前 4 个字（允许空格），避免把「跑了600米」也误伤——那个该由量词管。
+NON_MONEY_BEFORE = ("跑分", "评分", "帧率", "温度", "步数", "排名", "型号", "电量", "进度")
+
+
+def strip_non_money(text: str) -> str:
+    """把「跑分600」这种成绩数字去掉，喂模型时别让它当金额。"""
+    return re.sub(r"(跑分|评分|帧率|温度|步数|排名)\s*\d+(?:\.\d+)?", r"\1", text)
+
 # 时间说法：22点 / 22:30 / 晚上10点 / 22点半 / 下午3:15
 # 中文数字的小时（「十点」「三点」）先不认，交给模型——规则里认它容易和金额打架
 TIME_RE = re.compile(
@@ -129,6 +138,12 @@ def find_amount(text: str) -> tuple[int | None, str]:
         head = text[m.start() - 1:m.start()] if m.start() > 0 else ""
         if tail and tail in COUNTERS:
             continue                      # 「3个人」「2张票」这种量词，肯定不是钱
+        before = text[max(0, m.start() - 4):m.start()].rstrip()
+        if before.endswith(NON_MONEY_BEFORE):
+            continue                      # 「跑分600」「评分9.5」：成绩不是钱
+        after = text[m.end():m.end() + 2]
+        if after in ("跑分", "评分"):
+            continue
 
         score = 0
         if tail in ("元", "块", "圆", "¥", "￥"):

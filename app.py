@@ -550,7 +550,8 @@ def _resolve(text: str, fallback: NewTransaction, budget: list[int]) -> dict:
     need_model = (amount is None or category is None
                   or not date_locked or not time_locked)
     if need_model and budget[0] > 0 and current_key():
-        guess = llm.parse_text(text, current_key())
+        # 成绩类数字（跑分/评分/帧率…）先从文本里去掉，别让模型把它当金额
+        guess = llm.parse_text(parser.strip_non_money(text), current_key())
         budget[0] -= 1
         if guess:
             used_llm = True
@@ -584,8 +585,33 @@ def _resolve(text: str, fallback: NewTransaction, budget: list[int]) -> dict:
 
     return {"text": text, "amount": amount, "occurred": occurred,
             "category": category, "kind": kind, "vague": p["vague_date"],
-            "hits": p["hits"], "llm": used_llm,
+            "hits": p["hits"], "llm": used_llm, "date_locked": date_locked,
             "aa_count": aa_count, "aa_confirm": aa_confirm, "aa_note": aa_note}
+
+
+def _loose_meta(loose: list[str]) -> dict:
+    """没金额的分句里，日期/类别/方向仍可能有用（「我昨天买了电脑」）。"""
+    parsed = parser.parse("，".join(loose))
+    return {
+        "occurred": parsed["occurred_at"] if parsed["date_hit"] else None,
+        "category": parsed["category"],
+        "kind": parsed["kind"] if parsed["kind"] == "income" else None,
+    }
+
+
+def _inherit_loose(item: dict, loose: list[str]) -> None:
+    """把「没金额分句」里的日期/类别/方向补给它后面那笔金额。"""
+    if not loose:
+        return
+    meta = _loose_meta(loose)
+    if meta["occurred"] and not item.get("date_locked"):
+        old = str(item.get("occurred") or "")
+        clock = old[11:16] if len(old) > 10 else ""      # 金额那句自己带的时刻要留着
+        item["occurred"] = meta["occurred"] + (" " + clock if len(meta["occurred"]) == 10 and clock else "")
+    if item.get("category") is None and meta["category"]:
+        item["category"] = meta["category"]
+    if item.get("kind") == "expense" and meta["kind"] == "income":
+        item["kind"] = "income"
 
 
 def _pack(item: dict, new_id: int) -> dict:
@@ -651,6 +677,7 @@ def create_transaction(tx: NewTransaction) -> dict:
                 loose.append(clause)          # 先攒着，看能不能挂到某笔上
                 continue
             if loose:                         # 挂到这一笔前面：「和同事AA，打车32」
+                _inherit_loose(item, loose)
                 item["text"] = "，".join(loose + [item["text"]])
                 loose = []
             check_vague_date(item, tx.occurred_at)
@@ -659,6 +686,7 @@ def create_transaction(tx: NewTransaction) -> dict:
 
         # 尾巴上还剩下的（「及你太美22块，我爱蔡徐坤」），并进最后一笔
         if loose and resolved:
+            _inherit_loose(resolved[-1], loose)
             merged = resolved[-1]["text"] + "，" + "，".join(loose)
             resolved[-1]["text"] = merged[:MAX_TEXT_LEN]
 

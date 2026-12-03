@@ -4,6 +4,8 @@
 全部离线跑：显式给金额/日期/类别时不会触发模型调用。
 """
 import unittest
+from datetime import date, timedelta
+from unittest import mock
 
 from fastapi import HTTPException
 
@@ -131,6 +133,23 @@ class MusicTest(unittest.TestCase):
         d = app.get_music()
         for key in ("has", "custom", "filename", "title", "description", "size"):
             self.assertIn(key, d)
+
+
+class MultiClauseTest(unittest.TestCase):
+    def setUp(self):
+        helpers.fresh_db()
+
+    def test_score_number_is_not_amount(self):
+        # 「键盘跑分600」里的 600 是成绩，不是钱；应该弹「补金额」而不是记一笔
+        with mock.patch.object(app, "current_key", return_value=""):
+            result = app.create_transaction(app.NewTransaction(
+                text="我昨天买了电脑，键盘跑分600"))
+        self.assertTrue(result.get("need_amount"))
+        draft = result["draft"]
+        yesterday = (date.today() - timedelta(days=1)).isoformat()
+        self.assertEqual(draft["occurred"], yesterday)
+        self.assertEqual(draft["category"], "购物")
+        self.assertNotIn("amount_cents", draft)
 
 
 class SettingsTest(unittest.TestCase):
