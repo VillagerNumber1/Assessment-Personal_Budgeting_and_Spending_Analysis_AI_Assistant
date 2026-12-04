@@ -1,6 +1,7 @@
 # 接口一览
 
-共 32 个接口（下表 30 行：`/api/settings` 和 `/api/queries` 的读、写各合成了一行），
+共 32 个接口（含首页 `/`；`/docs` 自动文档里是 31 个 API 操作，因为首页不放进 OpenAPI）；
+下表 30 行，`/api/settings` 和 `/api/queries` 的读、写各合成了一行。
 都挂在 FastAPI 上，`/docs` 里能直接点开试。
 
 | 方法 | 路径 | 作用 |
@@ -26,9 +27,9 @@
 | POST | `/api/import/preview` | 上传 CSV / xlsx，只解析不入库（multipart，8 MB 以内） |
 | POST | `/api/import/commit` | 确认导入：重新校验每一行，去重后写库 |
 | GET / POST | `/api/settings` | 读写运行时设置 |
-| GET | `/api/background` | 当前卡片背景图；没设过返回 404，前端回退默认渐变 |
+| GET | `/api/background` | 当前卡片背景图；上传的优先，没有就回落到内置 `default.jpg`，都没有才 404 |
 | POST | `/api/background` | 上传 / 替换卡片背景（multipart，png / jpg / webp / gif，8 MB 以内） |
-| DELETE | `/api/background` | 恢复默认渐变，顺手把图删掉 |
+| DELETE | `/api/background` | 删除上传的背景，回落到内置默认背景（没有内置图才回到纯渐变） |
 | GET | `/api/sounds` | 哪些音效可用 |
 | GET | `/api/weather` | 看板娘天气：IP 定位 + 免费天气接口；失败返回 `{ok:false}`，前端退回随机台词 |
 | GET | `/api/music` | BGM 信息：标题 / 描述 / 歌词 / 来源（自定义 / 本地默认 / 网易云在线） |

@@ -319,7 +319,7 @@ def write_settings(body: SettingsBody) -> dict:
 
 @app.get("/api/background")
 def get_background() -> FileResponse:
-    """当前卡片背景图。没设过就 404，前端据此回退到默认渐变。"""
+    """当前卡片背景图：上传的优先，没有就回落到内置默认；两者都没有才 404。"""
     path = _background_file()
     if path is None:
         raise HTTPException(status_code=404, detail="还没有设置背景图")
@@ -956,7 +956,7 @@ async def read_receipt(file: UploadFile = File(...)) -> dict:
 
 @app.post("/api/import/preview")
 async def import_preview(file: UploadFile = File(...)) -> dict:
-    """上传一份 CSV，只解析、不写库。返回全部行（前端只展示前 20 条）。"""
+    """上传一份 CSV / xlsx，只解析、不写库。返回全部行（前端全部展示，可筛选/勾选）。"""
     suffix = Path(file.filename or "").suffix.lower()
     if suffix == ".xls":
         raise HTTPException(status_code=400,

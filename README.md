@@ -130,7 +130,7 @@ docker compose down
 
 ## 接口一览
 
-32 个接口，按资源分组的清单（含参数和返回要点）见 [docs/api.md](docs/api.md)。
+32 个接口（含首页 `/`；`/docs` 里能看到 31 个 API 操作），按资源分组的清单（含参数和返回要点）见 [docs/api.md](docs/api.md)。
 FastAPI 自动生成的文档在 `/docs`，可以直接点开试。
 
 ## 设计要点
