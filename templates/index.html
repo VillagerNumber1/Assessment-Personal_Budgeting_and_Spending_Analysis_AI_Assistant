@@ -91,7 +91,8 @@
   .field { position:relative; flex:1; min-width:0; display:flex; }
   .topbar .search .field input { width:100%; padding:9px 38px 9px 14px; font-size:14px;
                                  border:1px solid var(--line); border-radius:999px;
-                                 background:var(--card); outline:none; }
+                                 background:var(--card); color:var(--ink); outline:none; }
+  .topbar .search .field input::placeholder { color:var(--muted); }
   .topbar .search .field input:focus { border-color:var(--accent); }
   .in-search { position:absolute; right:4px; top:50%; transform:translateY(-50%);
                border:0; background:none; cursor:pointer; color:var(--muted);
