@@ -37,5 +37,37 @@ class ReceiptValidateTest(unittest.TestCase):
         self.assertEqual(receipt._validate({"amount": 1, "merchant": "便利店"})["text"], "便利店")
 
 
+class ReceiptParseTest(unittest.TestCase):
+    """模型回复的容错：围栏、废话、空串、思考内容。
+
+    这层是 2026-12-06 现学的：deepseek-flash 的思考 token 也算在 max_tokens 里，
+    复杂的真实小票能把预算想光，content 回来是空串，旧代码直接 JSONDecodeError。
+    """
+
+    def test_plain_json(self):
+        self.assertEqual(receipt._extract_json('{"amount": 1}'), {"amount": 1})
+
+    def test_json_fence(self):
+        self.assertEqual(receipt._extract_json('```json\n{"amount": 1}\n```'), {"amount": 1})
+
+    def test_json_with_chatter(self):
+        self.assertEqual(receipt._extract_json('读到了：{"amount": 1} 以上'), {"amount": 1})
+
+    def test_empty_and_garbage(self):
+        self.assertIsNone(receipt._extract_json(""))
+        self.assertIsNone(receipt._extract_json("   "))
+        self.assertIsNone(receipt._extract_json("抱歉，这张图看不清"))
+        self.assertIsNone(receipt._extract_json(None))
+
+    def test_reply_parts_prefers_content(self):
+        data = {"choices": [{"message": {"content": '{"a": 1}',
+                                         "reasoning_content": "thinking..."},
+                             "finish_reason": "stop"}]}
+        content, reasoning, finish = receipt._reply_parts(data)
+        self.assertEqual(content, '{"a": 1}')
+        self.assertEqual(reasoning, "thinking...")
+        self.assertEqual(finish, "stop")
+
+
 if __name__ == "__main__":
     unittest.main()

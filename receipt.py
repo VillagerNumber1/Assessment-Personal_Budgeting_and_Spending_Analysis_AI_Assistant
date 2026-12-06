@@ -56,6 +56,74 @@ PROMPT = """你在读一张消费小票或支付截图（便利店小票、外�
 今天是 {today}。"""
 
 
+class _HttpError(Exception):
+    """接口层面的失败：非 200、或者 200 但body 不是 JSON。"""
+
+
+def _extract_json(text) -> dict | None:
+    """从模型回复里抠出 JSON 对象。
+
+    模型偶尔会包一层 ```json 围栏，或者在 JSON 前后多嘴一句；
+    这里三种都试：整段、去围栏、取第一个 { 到最后一个 }。
+    """
+    if not isinstance(text, str):
+        return None
+    text = text.strip()
+    if not text:
+        return None
+
+    fence = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if fence:
+        text = fence.group(1).strip()
+
+    try:
+        value = json.loads(text)
+    except ValueError:
+        pass
+    else:
+        return value if isinstance(value, dict) else None
+
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        try:
+            value = json.loads(text[start:end + 1])
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
+    return None
+
+
+def _call(payload: dict, key: str) -> dict:
+    """POST 一次视觉接口，返回解析后的响应。失败一律抛 _HttpError。"""
+    resp = requests.post(
+        ENDPOINT,
+        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        json=payload,
+        timeout=45,                       # 读图比读字慢，给足时间
+    )
+    if resp.status_code != 200:
+        body = resp.text
+        # 接口的单边上限是 8192px：整页账单截图（一万多像素高）会撞在这
+        if "too large" in body or "must each be at most" in body:
+            raise _HttpError("这张图太大或太长，接口读不了。单张小票可以，整页账单请导 CSV")
+        raise _HttpError(f"视觉接口 HTTP {resp.status_code}：{body[:120]}")
+    try:
+        return resp.json()
+    except ValueError as exc:
+        # 200 但 body 是空的 / 是 HTML：网关或代理偶尔这样，重试一次基本就好
+        raise _HttpError("视觉接口返回了空响应（不是 JSON），再点一次通常就好") from exc
+
+
+def _reply_parts(data: dict) -> tuple[str, str, str | None]:
+    """拆出 (content, reasoning_content, finish_reason)。"""
+    choices = data.get("choices") or []
+    choice = choices[0] if choices else {}
+    message = choice.get("message") or {}
+    content = message.get("content") or ""
+    reasoning = message.get("reasoning_content") or ""
+    return content, reasoning, choice.get("finish_reason")
+
+
 def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | None:
     """读一张图，返回草稿。读不懂返回 None，原因在 LAST_ERROR 里。
 
@@ -96,30 +164,46 @@ def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | No
         }],
         "response_format": {"type": "json_object"},
         "temperature": 0,
-        "max_tokens": 400,
+        # deepseek-flash 是带思考的模型，思考 token 也算在 max_tokens 里。
+        # 真实的复杂小票能把预算全用在「想」上，content 回来是空字符串，
+        # 上层就只能看到 JSONDecodeError: Expecting value: line 1 column 1 (char 0)。
+        # 读小票不需要长推理：先关掉思考，再给一个够用的预算。
+        "thinking": {"type": "disabled"},
+        "max_tokens": 800,
     }
-    try:
-        resp = requests.post(
-            ENDPOINT,
-            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-            json=payload,
-            timeout=45,                       # 读图比读字慢，给足时间
-        )
-        if resp.status_code != 200:
-            body = resp.text
-            # 接口的单边上限是 8192px：整页账单截图（一万多像素高）会撞在这
-            if "too large" in body or "must each be at most" in body:
-                LAST_ERROR = "这张图太大或太长，接口读不了。单张小票可以，整页账单请导 CSV"
-            else:
-                LAST_ERROR = f"视觉接口 HTTP {resp.status_code}：{body[:120]}"
-            return None
-        raw_json = json.loads(resp.json()["choices"][0]["message"]["content"])
-    except Exception as exc:
-        LAST_ERROR = f"{type(exc).__name__}: {exc}"
-        return None
+    # 兜底：万一接口不认 thinking 字段（或者思考又默认开了），
+    # 去掉它、把预算拉到 2000 再问一次，并允许从 reasoning_content 里捡 JSON。
+    fallback = {k: v for k, v in payload.items() if k != "thinking"}
+    fallback["max_tokens"] = 2000
 
-    if not isinstance(raw_json, dict):
-        LAST_ERROR = "模型返回的不是一个 JSON 对象"
+    raw_json = None
+    last_finish = None
+    last_len = 0
+    errors: list[str] = []
+    for attempt in (payload, fallback):
+        # 第一次失败就换第二次：接口偶尔会不认 thinking 字段、或者网络抽一下，
+        # 不能因为一次失败就把整张小票判死刑。
+        try:
+            data = _call(attempt, key)
+        except _HttpError as exc:
+            errors.append(str(exc))
+            continue
+        except Exception as exc:
+            errors.append(f"{type(exc).__name__}: {exc}")
+            continue
+        content, reasoning, last_finish = _reply_parts(data)
+        last_len = len(content)
+        raw_json = _extract_json(content) or _extract_json(reasoning)
+        if raw_json is not None:
+            break
+
+    if raw_json is None:
+        # 别再只甩一个 JSONDecodeError——把接口实际给了什么说出来
+        if errors:
+            LAST_ERROR = errors[-1]
+        else:
+            LAST_ERROR = (f"模型这次没给出结果（finish_reason={last_finish}，"
+                          f"正文 {last_len} 字），再点一次或换张更清楚的图试试")
         return None
     if raw_json.get("unreadable") is True:
         reason = str(raw_json.get("reason") or "").strip()
