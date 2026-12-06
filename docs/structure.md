@@ -6,7 +6,7 @@
 ```
 app.py                    FastAPI 路由：页面、记账、统计、查账、转写、OCR、导入、设置、历史
 importer.py               CSV / Excel 账单导入：认编码、找表头、把表读成一条条账目草稿
-receipt.py                小票 / 截图 OCR：一张图读成金额 / 商户 / 时间（只读，不入库）
+receipt.py                小票 / 截图 OCR：一张图读成一条或多条（账单列表）金额 / 商户 / 时间（只读，不入库）
 parser.py                 规则解析：一句话 -> 金额 / 日期 / 时刻 / 类别 / 方向 / AA 人数
 llm.py                    云端 LLM 兜底解析（规则拿不准时才调用）
 query.py                  自然语言查账：问题 -> DSL -> SQL -> 一句话

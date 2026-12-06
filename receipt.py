@@ -36,22 +36,27 @@ SUFFIX_MIME = {
 # 编辑框「做了什么」上限是 100 字，这里也按这个截，免得送进去还要被砍
 MAX_TEXT_LEN = 100
 
+# 一张图最多认多少笔：账单列表截图一屏几十笔是有的，再多就不该靠 OCR 了
+MAX_RECEIPTS = 50
+
 LAST_ERROR = ""
 
-PROMPT = """你在读一张消费小票或支付截图（便利店小票、外卖订单、微信/支付宝的账单详情）。
+PROMPT = """你在读消费截图：可能是单张小票、单笔支付详情，也可能是一屏多笔的账单列表
+（微信/支付宝的账单页、银行流水截图、外卖订单列表）。
 
-只输出一个 JSON 对象，不要任何解释。字段：
-- "unreadable": true / false。图里不是小票或账单、或者金额被挡住/糊得看不清，就填 true
-- "amount": 实付金额（元，数字）。取「实付 / 合计 / 支付金额 / 已付款」那一行；
-  **不是**原价、不是优惠金额、不是找零、不是余额
-- "date": 消费日期 "YYYY-MM-DD"，看不到就 null
-- "time": 消费时刻 "HH:MM"（24 小时制），看不到就 null
-- "merchant": 商户名，尽量短（例如「全家便利店」「美团外卖」），看不到就 null
-- "items": 买的主要东西，一句话，不超过 20 字，看不到就 null
+只输出一个 JSON 对象，不要任何解释。格式固定为：
+{{"receipts": [ {{"amount": 数字, "date": "YYYY-MM-DD" 或 null,
+                 "time": "HH:MM" 或 null, "merchant": 商户名或 null,
+                 "items": 买了什么，一句话不超过 20 字，或 null}} ]}}
 
 规矩：
+- **一屏里有多笔互不相关的交易，就输出多个对象**；同一笔交易的多行商品只算一笔，不要拆
+- 每笔只填一个「实付 / 合计 / 支付金额 / 已付款」的金额；
+  **不是**原价、不是优惠金额、不是找零、不是余额、不是余额宝收益
 - 金额必须是图里读到的，不许按商品单价自己加起来算
 - 同时有「原价」和「实付」时取实付
+- 图里不是账单、或者金额完全看不清：{{"receipts": [], "unreadable": true}}
+- 一屏最多读 50 笔；读不清的宁可少读，也不要编
 - 图里的字可能是竖排、歪的、带水印的，按你看到的写
 今天是 {today}。"""
 
@@ -124,13 +129,8 @@ def _reply_parts(data: dict) -> tuple[str, str, str | None]:
     return content, reasoning, choice.get("finish_reason")
 
 
-def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | None:
-    """读一张图，返回草稿。读不懂返回 None，原因在 LAST_ERROR 里。
-
-    返回的草稿形如：
-        {"amount_cents": 1450, "date": "2026-11-20", "time": "18:32",
-         "merchant": "全家便利店", "items": "矿泉水、面包", "text": "全家便利店 · 矿泉水、面包"}
-    """
+def _prepare(raw: bytes, suffix: str, api_key: str | None) -> tuple[str, str] | None:
+    """公共入口校验：key、后缀、大小。返回 (key, data_url)，失败返回 None（原因在 LAST_ERROR）。"""
     global LAST_ERROR
     LAST_ERROR = ""
 
@@ -149,17 +149,21 @@ def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | No
     if len(raw) > MAX_BYTES:
         LAST_ERROR = "图片太大了（上限 8 MB）"
         return None
+    return key, f"data:{mime};base64,{base64.b64encode(raw).decode()}"
+
+
+def _ask(prompt: str, data_url: str, key: str, max_tokens: int) -> dict | None:
+    """发一张图问模型，返回能解析成 dict 的 JSON；失败把原因写进 LAST_ERROR 并返回 None。"""
+    global LAST_ERROR
 
     payload = {
         "model": MODEL,
         "messages": [{
             "role": "user",
             "content": [
-                {"type": "text", "text": PROMPT.format(today=date.today().isoformat())},
+                {"type": "text", "text": prompt},
                 # detail=high：小票金额的字很小，缩到 512 就看不清了
-                {"type": "image_url",
-                 "image_url": {"url": f"data:{mime};base64,{base64.b64encode(raw).decode()}",
-                               "detail": "high"}},
+                {"type": "image_url", "image_url": {"url": data_url, "detail": "high"}},
             ],
         }],
         "response_format": {"type": "json_object"},
@@ -169,12 +173,12 @@ def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | No
         # 上层就只能看到 JSONDecodeError: Expecting value: line 1 column 1 (char 0)。
         # 读小票不需要长推理：先关掉思考，再给一个够用的预算。
         "thinking": {"type": "disabled"},
-        "max_tokens": 800,
+        "max_tokens": max_tokens,
     }
     # 兜底：万一接口不认 thinking 字段（或者思考又默认开了），
-    # 去掉它、把预算拉到 2000 再问一次，并允许从 reasoning_content 里捡 JSON。
+    # 去掉它、把预算加大再问一次，并允许从 reasoning_content 里捡 JSON。
     fallback = {k: v for k, v in payload.items() if k != "thinking"}
-    fallback["max_tokens"] = 2000
+    fallback["max_tokens"] = max_tokens * 2
 
     raw_json = None
     last_finish = None
@@ -182,7 +186,7 @@ def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | No
     errors: list[str] = []
     for attempt in (payload, fallback):
         # 第一次失败就换第二次：接口偶尔会不认 thinking 字段、或者网络抽一下，
-        # 不能因为一次失败就把整张小票判死刑。
+        # 不能因为一次失败就把整张图判死刑。
         try:
             data = _call(attempt, key)
         except _HttpError as exc:
@@ -205,17 +209,61 @@ def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | No
             LAST_ERROR = (f"模型这次没给出结果（finish_reason={last_finish}，"
                           f"正文 {last_len} 字），再点一次或换张更清楚的图试试")
         return None
-    if raw_json.get("unreadable") is True:
-        reason = str(raw_json.get("reason") or "").strip()
-        LAST_ERROR = "这张图没读懂" + (f"（{reason}）" if reason else "") + "，手动记一笔吧"
+    return raw_json
+
+
+def read_receipts(raw: bytes, suffix: str,
+                  api_key: str | None = None) -> list[dict] | None:
+    """读一张图，返回**一张或多张**草稿。读不懂返回 None，原因在 LAST_ERROR 里。
+
+    一屏多笔（微信/支付宝账单列表、银行流水截图）会返回多条；
+    单张小票通常只有一条。每条草稿形如：
+        {"amount_cents": 1450, "date": "2026-11-20", "time": "18:32",
+         "merchant": "全家便利店", "items": "矿泉水、面包", "text": "全家便利店 · 矿泉水、面包"}
+    """
+    global LAST_ERROR
+
+    prepared = _prepare(raw, suffix, api_key)
+    if prepared is None:
+        return None
+    key, data_url = prepared
+
+    raw_json = _ask(PROMPT.format(today=date.today().isoformat()),
+                    data_url, key, max_tokens=2000)
+    if raw_json is None:
         return None
 
-    draft = _validate(raw_json)
-    if draft["amount_cents"] is None:
+    entries = raw_json.get("receipts")
+    if not isinstance(entries, list):
+        # 模型偶尔会忘记包一层，直接给单条：照单条收下
+        entries = [raw_json] if isinstance(raw_json.get("amount"), (int, float)) else []
+
+    drafts: list[dict] = []
+    for entry in entries:
+        if not isinstance(entry, dict) or entry.get("unreadable") is True:
+            continue
+        draft = _validate(entry)
         # 金额是这一条的唯一硬门槛：没有它，后面填什么都是猜
-        LAST_ERROR = "图里没找到能确认的金额，手动记一笔吧"
+        if draft["amount_cents"] is not None:
+            drafts.append(draft)
+
+    if not drafts:
+        if raw_json.get("unreadable") is True:
+            reason = str(raw_json.get("reason") or "").strip()
+            LAST_ERROR = "这张图没读懂" + (f"（{reason}）" if reason else "") + "，手动记一笔吧"
+        else:
+            LAST_ERROR = "图里没找到能确认的金额，手动记一笔吧"
         return None
-    return draft
+    return drafts[:MAX_RECEIPTS]
+
+
+def read_image(raw: bytes, suffix: str, api_key: str | None = None) -> dict | None:
+    """读一张图，只取第一条草稿（旧接口，保留给单张小票的调用方）。
+
+    需要「一张图多笔」时用 read_receipts()。
+    """
+    drafts = read_receipts(raw, suffix, api_key)
+    return drafts[0] if drafts else None
 
 
 def _validate(raw: dict) -> dict:

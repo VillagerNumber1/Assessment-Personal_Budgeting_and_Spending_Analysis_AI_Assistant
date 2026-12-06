@@ -48,6 +48,9 @@ IMPORT_SUFFIXES = {".csv", ".txt", ".xlsx", ".xlsm"}
 IMPORT_MAX_BYTES = 8 * 1024 * 1024
 IMPORT_MAX_ROWS = importer.MAX_ROWS
 
+# 小票 OCR：一次最多传几张图。张数太多会让一次请求等太久，分批传更好用
+MAX_RECEIPT_IMAGES = 6
+
 MAX_AMOUNT_CENTS = 10_000_000     # 超过 10 万要二次确认
 HARD_MAX_CENTS = 100_000_000      # 超过 100 万直接拒绝（确认了也不行）
 MAX_TEXT_LEN = 200
@@ -919,35 +922,64 @@ async def transcribe(file: UploadFile = File(...)) -> dict:
 # 跟导入一样：只读、只回草稿，入库仍要走用户点一次「保存」。
 
 @app.post("/api/receipt")
-async def read_receipt(file: UploadFile = File(...)) -> dict:
-    """上传一张小票 / 支付截图，读成一条账目草稿。**不写库**。"""
-    suffix = Path(file.filename or "").suffix.lower()
-    if suffix not in receipt.SUFFIX_MIME:
-        raise HTTPException(status_code=400, detail="只认 png / jpg / webp / gif 的图片")
-    raw = await file.read()
-    if not raw:
-        raise HTTPException(status_code=400, detail="图片是空的")
-    if len(raw) > receipt.MAX_BYTES:
-        raise HTTPException(status_code=400, detail="图片太大了（上限 8 MB）")
+async def read_receipt(file: UploadFile | None = File(None),
+                       files: list[UploadFile] | None = File(None)) -> dict:
+    """上传一张或多张小票 / 支付截图，读成账目草稿。**不写库**。
 
-    draft = receipt.read_image(raw, suffix, current_key())
-    if draft is None:
-        # 读不懂就把原因原样给用户：是没 key、接口挂了、还是图里真没有金额
-        raise HTTPException(status_code=400, detail=receipt.LAST_ERROR or "这张图没读懂")
+    一张截图里本来就可能有多笔（微信、支付宝的账单列表），所以回的是数组：
+    只有 1 条时前端走原来的编辑框，多条时走「像 CSV 导入那样勾选再存」。
+    单张图仍有 `file` 这个老字段，多张图用 `files`。
+    """
+    uploads = ([file] if file is not None else []) + list(files or [])
+    if not uploads:
+        raise HTTPException(status_code=400, detail="没收到图片")
+    if len(uploads) > MAX_RECEIPT_IMAGES:
+        raise HTTPException(status_code=400,
+                            detail=f"一次最多 {MAX_RECEIPT_IMAGES} 张图，分两批传吧")
 
-    occurred = draft["date"] or date.today().isoformat()
-    if draft["time"]:
-        occurred += " " + draft["time"]
-    return {
-        "ok": True,
-        "text": draft["text"],
-        "amount_cents": draft["amount_cents"],
-        "occurred_at": occurred,
-        "category": parser.find_category(draft["text"])[0],
-        "kind": "expense",              # 小票默认是花钱；方向要改去编辑框里改文字
-        "merchant": draft["merchant"],
-        "items": draft["items"],
-    }
+    items: list[dict] = []
+    errors: list[str] = []
+    for upload in uploads:
+        name = upload.filename or "图片"
+        suffix = Path(name).suffix.lower()
+        if suffix not in receipt.SUFFIX_MIME:
+            errors.append(f"{name}：只认 png / jpg / webp / gif")
+            continue
+        raw = await upload.read()
+        if not raw:
+            errors.append(f"{name}：图片是空的")
+            continue
+        if len(raw) > receipt.MAX_BYTES:
+            errors.append(f"{name}：太大了（上限 8 MB）")
+            continue
+
+        drafts = receipt.read_receipts(raw, suffix, current_key())
+        if drafts is None:
+            # 单张失败不拖累整批：记下原因，继续读下一张
+            errors.append(f"{name}：{receipt.LAST_ERROR}")
+            continue
+        for draft in drafts:
+            occurred = draft["date"] or date.today().isoformat()
+            if draft["time"]:
+                occurred += " " + draft["time"]
+            text = draft["text"]
+            items.append({
+                "text": text,
+                "amount_cents": draft["amount_cents"],
+                "occurred_at": occurred,
+                # 一屏多笔时可能有工资/退款：方向按文字猜，别一律当支出
+                "category": parser.find_category(text)[0],
+                "kind": parser.parse(text)["kind"],
+                "merchant": draft["merchant"],
+                "items": draft["items"],
+                "source": name,
+            })
+
+    if not items:
+        # 读不懂就把原因原样给用户：没 key、接口挂了、还是图里真没有金额
+        raise HTTPException(status_code=400,
+                            detail="；".join(errors) or "这张图没读懂")
+    return {"ok": True, "count": len(items), "items": items, "errors": errors}
 
 
 # ---------- 账单导入 ----------

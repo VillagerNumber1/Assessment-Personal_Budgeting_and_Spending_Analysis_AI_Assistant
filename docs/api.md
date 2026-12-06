@@ -23,7 +23,7 @@
 | GET / POST | `/api/queries` | 查账历史：问过些什么 |
 | DELETE | `/api/queries/{id}` | 删掉一条查账历史 |
 | POST | `/api/transcribe` | 音频转文字（multipart） |
-| POST | `/api/receipt` | 小票 / 截图 OCR：读成一条草稿，不入库（multipart，8 MB 以内） |
+| POST | `/api/receipt` | 小票 / 截图 OCR：读成**一条或多条**草稿，不入库。multipart：单张用 `file`、多张用 `files`（一次最多 6 张，每张 8 MB 以内）；响应 `{ok, count, items[], errors[]}`，`items` 结构与导入预览的行一致 |
 | POST | `/api/import/preview` | 上传 CSV / xlsx，只解析不入库（multipart，8 MB 以内） |
 | POST | `/api/import/commit` | 确认导入：重新校验每一行，去重后写库 |
 | GET / POST | `/api/settings` | 读写运行时设置 |

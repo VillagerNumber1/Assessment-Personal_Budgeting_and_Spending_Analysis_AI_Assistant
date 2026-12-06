@@ -900,7 +900,7 @@
               autocomplete="off" autofocus></textarea>
     <div class="composer-tools">
       <div class="tools-left">
-        <input id="attachFile" type="file" accept=".csv,.txt,.xlsx,.xlsm,image/*" hidden>
+        <input id="attachFile" type="file" accept=".csv,.txt,.xlsx,.xlsm,image/*" multiple hidden>
         <button type="button" class="tool-btn" id="attachBtn" title="附加文件：账单 CSV，或小票截图">
           <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor"
                stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
@@ -1261,7 +1261,7 @@
      解析全在后端（importer.py），这里只管送文件、摆结果。 -->
 <div class="mask" id="importMask" hidden>
   <div class="dialog wide import-dialog">
-    <h2>导入账单</h2>
+    <h2 id="importTitle">导入账单</h2>
 
     <div id="importIntro">
       <p class="import-tip">微信、支付宝导出的 CSV 都能认，自己做的「时间 / 金额 / 收支 / 备注」表也行。
@@ -3196,6 +3196,7 @@ let importFilter = "";               // 筛选框当前内容
 
 function openImport(file) {
   blurComposer();
+  $("importTitle").textContent = "导入账单";
   importRows = [];
   importBusy = false;
   $("importMask").hidden = false;
@@ -3449,35 +3450,40 @@ importDrop.addEventListener("drop", (e) => {
 
 /* ---------- 聊天框左下角的回形针 ----------
    一个入口管两种文件：账单表格进导入，图片进小票 OCR。
-   两条路都只**读**，入库前都要用户在编辑框里点一次保存。 */
-function routeAttachedFile(file) {
-  if (!file) return;
-  const name = (file.name || "").toLowerCase();
-  if (/\.(csv|txt|xlsx|xlsm)$/.test(name)) { openImport(file); return; }
-  if (/^image\//.test(file.type) || /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/.test(name)) {
-    readReceipt(file).catch(() => {});
-    return;
-  }
+   两条路都只**读**，入库前都要用户点一次确认。
+   图片可以一次选多张：一张截图里也可能有多笔（微信/支付宝的账单列表），
+   所以识别结果可能比图片张数还多。 */
+function routeAttachedFiles(files) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return;
+  const tables = list.filter((f) => /\.(csv|txt|xlsx|xlsm)$/i.test(f.name || ""));
+  const images = list.filter((f) => /^image\//i.test(f.type || "")
+    || /\.(png|jpe?g|webp|gif|bmp|heic|heif)$/i.test(f.name || ""));
+  if (tables.length) { openImport(tables[0]); return; }   // 表格一次只导一份
+  if (images.length) { readReceipts(images).catch(() => {}); return; }
   toast("这个文件不认识", false, "只认 .csv / .txt 账单，或者小票图片");
 }
 
-/* 图片 -> 草稿。识别期间先说一声「在读」，失败说清原因（没 key / 图里没金额 / 接口挂了） */
-async function readReceipt(file) {
-  return enqueue(() => readReceiptNow(file), 0);
+/* 图片 -> 一条或多条草稿。识别期间先说一声「在读」，失败说清原因（没 key / 图里没金额 / 接口挂了） */
+async function readReceipts(files) {
+  return enqueue(() => readReceiptsNow(files), 0);
 }
 
-async function readReceiptNow(file) {
-  if (!file) return null;
-  // 上传前先缩一下：手机原图动辄 4000px，接口有单边上限，而且大图更慢更贵
+async function readReceiptsNow(files) {
+  const list = Array.from(files || []).filter(Boolean);
+  if (!list.length) return null;
+  let images;
   try {
-    file = await shrinkImage(file);
+    images = await Promise.all(list.map((f) => shrinkImage(f)));
   } catch (err) {
     hint(err.message, true);
     return null;
   }
-  hint("正在读这张小票…（要等一两秒）");
+  hint(images.length > 1
+    ? `正在读这 ${images.length} 张图…（要等几秒）`
+    : "正在读这张小票…（要等一两秒）");
   const form = new FormData();
-  form.append("file", file, file.name);
+  images.forEach((f, i) => form.append("files", f, f.name || `image_${i}.jpg`));
   try {
     const r = await fetch("/api/receipt", { method: "POST", body: form });
     const d = await r.json();
@@ -3486,8 +3492,18 @@ async function readReceiptNow(file) {
       waifuSay("这张图我读不懂…");
       return null;
     }
-    openReceipt(d);
-    return d;
+    const items = d.items || [];
+    if (!items.length) {
+      hint("这张图里没找出一笔能确认的账", true);
+      return null;
+    }
+    const failed = (d.errors || []).length;
+    const note = failed ? `有 ${failed} 张没读成：${(d.errors || []).join("；")}` : "";
+    // 只有一条就还是老的编辑框；多条走「像导入 CSV 那样勾选再存」
+    if (items.length > 1) { openReceiptBatch(items, note); return items; }
+    openReceipt(items[0]);
+    if (note) hint(note, true);
+    return items;
   } catch (err) {
     hint("这张图没读懂：" + err.message, true);
     return null;
@@ -3518,11 +3534,11 @@ async function shrinkImage(file, maxSide = 2000) {
   } catch (err) {
     return file;                       // 解不开就原图上传，让后端去报错
   }
-  if (img.naturalHeight > img.naturalWidth * 4 && img.naturalHeight > 4000) {
-    throw new Error("这是一整页账单截图（太长），OCR 只读单张小票。"
-      + "整页账单请点「导入」导 CSV");
-  }
-  const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+  const longSide = Math.max(img.naturalWidth, img.naturalHeight);
+  // 又长又窄的「账单列表截图」正是要读多笔的图：不再拦，给它更大的长边。
+  // 接口单边上限 8192px，4000 够读清楚，也不会让请求胖到超时。
+  if (img.naturalHeight > img.naturalWidth * 2) maxSide = Math.max(maxSide, 4000);
+  const scale = Math.min(1, maxSide / longSide);
   if (scale >= 0.999) return file;
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(img.naturalWidth * scale);
@@ -3531,6 +3547,33 @@ async function shrinkImage(file, maxSide = 2000) {
   const blob = await new Promise((res) => canvas.toBlob(res, "image/jpeg", 0.88));
   if (!blob) return file;
   return new File([blob], "receipt.jpg", { type: "image/jpeg" });
+}
+
+/* 一屏读出多笔：不再一张一张点编辑框，借「导入账单」那张表来勾选。
+   行结构和 CSV 预览完全一样，所以确认时走同一个 /api/import/commit（会重新校验、去重）。 */
+function openReceiptBatch(items, note = "") {
+  blurComposer();
+  importRows = items.map((it) => ({
+    text: it.text,
+    amount_cents: it.amount_cents,
+    occurred_at: it.occurred_at,
+    category: it.category,
+    kind: it.kind,
+  }));
+  importPicked = new Set(importRows.map((_, index) => index));   // 默认全选
+  importBusy = false;
+  importFilter = "";
+  $("importFilter").value = "";
+  $("importMask").hidden = false;
+  $("importIntro").hidden = true;
+  $("importResult").hidden = false;
+  $("importErr").textContent = "";
+  $("importTitle").textContent = "确认识别结果";
+  $("importSum").innerHTML = `截图识别 · 读出 <b>${importRows.length}</b> 条`;
+  const tips = ["默认全选；对一下金额和日期，取消勾选不想存的，再点下面的按钮。"];
+  if (note) tips.push(note);
+  $("importMore").textContent = tips.join(" ");
+  renderImportRows();
 }
 
 /* OCR 的结果也走编辑框确认——跟「补一笔账」是同一件事：
@@ -3555,7 +3598,7 @@ function openReceipt(d) {
 
 $("attachBtn").addEventListener("click", () => $("attachFile").click());
 $("attachFile").addEventListener("change", (e) => {
-  routeAttachedFile(e.target.files[0]);
+  routeAttachedFiles(e.target.files);
   e.target.value = "";                 // 同一个文件再选一次也要能触发 change
 });
 
@@ -3573,7 +3616,7 @@ $("text").addEventListener("paste", (e) => {
   }
   if (!files.length) return;           // 纯文本：交回浏览器默认粘贴
   e.preventDefault();
-  routeAttachedFile(files[0]);
+  routeAttachedFiles(files);
 });
 
 /* 文件直接拖到聊天框：跟回形针走同一条分流，不另写一份判断 */
@@ -3591,8 +3634,8 @@ const composerEl = $("form");
   });
 });
 composerEl.addEventListener("drop", (e) => {
-  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-  if (file) routeAttachedFile(file);
+  const files = e.dataTransfer && e.dataTransfer.files;
+  if (files && files.length) routeAttachedFiles(files);
 });
 /* 拖歪了别让浏览器把文件当网页打开（会离开记账页，看着像崩了），
    顺手提示一句该往哪拖。dragover 必须一直 preventDefault，drop 才会落到我们手里。 */

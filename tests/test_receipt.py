@@ -69,5 +69,40 @@ class ReceiptParseTest(unittest.TestCase):
         self.assertEqual(finish, "stop")
 
 
+class ReceiptMultiTest(unittest.TestCase):
+    """一屏多笔：一张图能读出一条或多条草稿（不打网络，把 _ask 换掉）。"""
+
+    def _run(self, response):
+        real = receipt._ask
+        receipt._ask = lambda prompt, url, key, max_tokens: response
+        try:
+            return receipt.read_receipts(b"x" * 100, ".png", "sk-test")
+        finally:
+            receipt._ask = real
+
+    def test_array_is_split(self):
+        drafts = self._run({"receipts": [
+            {"amount": 32.5, "date": "2026-12-01", "time": "08:12", "merchant": "美团外卖"},
+            {"amount": 14.5, "date": "2026-12-02", "merchant": "全家便利店"},
+            {"amount": None, "date": "2026-12-03"},        # 没金额：丢
+            {"unreadable": True},                          # 明确读不懂：丢
+        ]})
+        self.assertEqual(len(drafts), 2)
+        self.assertEqual(drafts[0]["amount_cents"], 3250)
+        self.assertEqual(drafts[0]["time"], "08:12")
+        self.assertEqual(drafts[1]["amount_cents"], 1450)
+
+    def test_single_object_without_array_is_accepted(self):
+        drafts = self._run({"amount": 10, "merchant": "便利店"})
+        self.assertEqual(len(drafts), 1)
+        self.assertEqual(drafts[0]["amount_cents"], 1000)
+
+    def test_nothing_readable(self):
+        self.assertIsNone(self._run({"receipts": [], "unreadable": True}))
+        self.assertIn("没读懂", receipt.LAST_ERROR)
+        self.assertIsNone(self._run({"receipts": [{"amount": None}]}))
+        self.assertIn("金额", receipt.LAST_ERROR)
+
+
 if __name__ == "__main__":
     unittest.main()
